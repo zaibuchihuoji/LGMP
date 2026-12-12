@@ -51,15 +51,24 @@
 
 .method public onGetRoot(Ljava/lang/String;ILandroid/os/Bundle;)Landroid/service/media/MediaBrowserService$BrowserRoot;
     .locals 3
-    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->onBrowserClientConnected()V
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->notifyBrowserRootRequested()V
     new-instance v0, Landroid/service/media/MediaBrowserService$BrowserRoot;
-    const-string v1, "liuli_root"
+    const-string v1, "vivomusicmix_current_list"
     const/4 v2, 0x0
     invoke-direct {v0, v1, v2}, Landroid/service/media/MediaBrowserService$BrowserRoot;-><init>(Ljava/lang/String;Landroid/os/Bundle;)V
     return-object v0
 .end method
 
 .method public onLoadChildren(Ljava/lang/String;Landroid/service/media/MediaBrowserService$Result;)V
+    .locals 1
+    invoke-static {p1}, Lcom/liquidglass/music/MediaSessionHelper;->buildBrowseChildren(Ljava/lang/String;)Ljava/util/ArrayList;
+    move-result-object v0
+    invoke-virtual {p2, v0}, Landroid/service/media/MediaBrowserService$Result;->sendResult(Ljava/lang/Object;)V
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->onBrowserChildrenLoaded()V
+    return-void
+.end method
+
+.method public onLoadChildren(Ljava/lang/String;Landroid/service/media/MediaBrowserService$Result;Landroid/os/Bundle;)V
     .locals 1
     invoke-static {p1}, Lcom/liquidglass/music/MediaSessionHelper;->buildBrowseChildren(Ljava/lang/String;)Ljava/util/ArrayList;
     move-result-object v0

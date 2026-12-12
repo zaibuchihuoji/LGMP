@@ -72,6 +72,8 @@
     if-nez v0, :a_ok
     const-string v0, "LGMP"
     :a_ok
+    sget-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->atomicIslandEnabled:Z
+    if-eqz v1, :fallback_album
     sget-object v1, Lcom/liquidglass/music/MediaSessionHelper;->lastLyric:Ljava/lang/String;
     if-eqz v1, :fallback_album
     invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;

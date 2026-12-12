@@ -4,6 +4,7 @@
 .field public static atomicIslandEnabled:Z
 .field public static lastPromotable:Z
 .field private static channelReady:Z
+.field private static isPosted:Z
 
 .method static constructor <clinit>()V
     .locals 1
@@ -12,6 +13,7 @@
     const/4 v0, 0x0
     sput-boolean v0, Lcom/liquidglass/music/LiveIslandHelper;->lastPromotable:Z
     sput-boolean v0, Lcom/liquidglass/music/LiveIslandHelper;->channelReady:Z
+    sput-boolean v0, Lcom/liquidglass/music/LiveIslandHelper;->isPosted:Z
     return-void
 .end method
 
@@ -216,21 +218,32 @@
     if-nez p0, :has_ctx
     return-void
     :has_ctx
+    # Fast 0-IPC exit when disabled/paused and notification 1002 is not posted!
+    sget-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->atomicIslandEnabled:Z
+    if-eqz v1, :chk_cancel_needed
+    if-nez p5, :need_nm_for_build
+    :chk_cancel_needed
+    sget-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->isPosted:Z
+    if-eqz v1, :noop_ret
     const-string v0, "notification"
     invoke-virtual {p0, v0}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
     move-result-object v0
     check-cast v0, Landroid/app/NotificationManager;
-    if-nez v0, :has_nm
-    return-void
-    :has_nm
-
-    # Cancel live island when disabled or paused
-    sget-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->atomicIslandEnabled:Z
-    if-eqz v1, :cancel_it
-    if-nez p5, :build_it
-    :cancel_it
+    if-eqz v0, :clr_posted_only
     const/16 v1, 0x3ea
     invoke-virtual {v0, v1}, Landroid/app/NotificationManager;->cancel(I)V
+    :clr_posted_only
+    const/4 v1, 0x0
+    sput-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->isPosted:Z
+    :noop_ret
+    return-void
+
+    :need_nm_for_build
+    const-string v0, "notification"
+    invoke-virtual {p0, v0}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+    move-result-object v0
+    check-cast v0, Landroid/app/NotificationManager;
+    if-nez v0, :build_it
     return-void
 
     :build_it
@@ -343,6 +356,8 @@
     move-exception v3
 
     :do_notify
+    const/4 v3, 0x1
+    sput-boolean v3, Lcom/liquidglass/music/LiveIslandHelper;->isPosted:Z
     const/16 v3, 0x3ea
     invoke-virtual {v0, v3, v2}, Landroid/app/NotificationManager;->notify(ILandroid/app/Notification;)V
     :try_end

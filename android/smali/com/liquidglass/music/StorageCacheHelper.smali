@@ -135,7 +135,12 @@
     const/4 v2, 0x0
     invoke-virtual {v1, v2}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
     move-result v2
+    if-nez v2, :ret_cell
+    const/4 v2, 0x4
+    invoke-virtual {v1, v2}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
+    move-result v2
     if-eqz v2, :fallback_wifi
+    :ret_cell
     const-string v0, "cellular"
     return-object v0
 

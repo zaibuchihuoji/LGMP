@@ -3,6 +3,7 @@
 .implements Ljava/lang/Runnable;
 
 .field private static final POOL:Ljava/util/concurrent/Executor;
+.field private static final FAST_POOL:Ljava/util/concurrent/Executor;
 
 .field private final cookie:Ljava/lang/String;
 .field private final params:Ljava/lang/String;
@@ -16,6 +17,9 @@
     invoke-static {v0}, Ljava/util/concurrent/Executors;->newFixedThreadPool(I)Ljava/util/concurrent/ExecutorService;
     move-result-object v0
     sput-object v0, Lcom/liquidglass/music/ApiTask;->POOL:Ljava/util/concurrent/Executor;
+    invoke-static {}, Ljava/util/concurrent/Executors;->newCachedThreadPool()Ljava/util/concurrent/ExecutorService;
+    move-result-object v0
+    sput-object v0, Lcom/liquidglass/music/ApiTask;->FAST_POOL:Ljava/util/concurrent/Executor;
     return-void
 .end method
 
@@ -31,8 +35,27 @@
 .end method
 
 .method public static submit(Lcom/liquidglass/music/ApiTask;)V
-    .registers 3
+    .registers 4
     :try_start
+    iget-object v0, p0, Lcom/liquidglass/music/ApiTask;->path:Ljava/lang/String;
+    if-eqz v0, :use_bg_pool
+    const-string v1, "/song/lyric"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v1
+    if-nez v1, :use_fast_pool
+    const-string v1, "/song/enhance/"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v1
+    if-nez v1, :use_fast_pool
+    const-string v1, "/song/url"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v1
+    if-eqz v1, :use_bg_pool
+    :use_fast_pool
+    sget-object v0, Lcom/liquidglass/music/ApiTask;->FAST_POOL:Ljava/util/concurrent/Executor;
+    invoke-interface {v0, p0}, Ljava/util/concurrent/Executor;->execute(Ljava/lang/Runnable;)V
+    return-void
+    :use_bg_pool
     sget-object v0, Lcom/liquidglass/music/ApiTask;->POOL:Ljava/util/concurrent/Executor;
     invoke-interface {v0, p0}, Ljava/util/concurrent/Executor;->execute(Ljava/lang/Runnable;)V
     return-void

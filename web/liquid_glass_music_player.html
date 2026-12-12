@@ -9295,61 +9295,99 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         return txt;
       }
 
+      const _VIVO_SECONDARY_CREDIT_RE = /^(?:编曲|制作人?|混音(?:师|室|工程[师]?)?|母带(?:工程[师]?|处理|室)?|录音(?:师|室|棚|工程[师]?)?|人声(?:录音|录音室|编辑)?|音频编辑|和声(?:编写)?|吉他|木吉他|电吉他|贝斯|鼓|弦乐(?:编写|监制|团)?|键盘|钢琴|合成器|笛子|二胡|古筝|琵琶|萨克斯|小提琴|大提琴|监制|统筹|出品(?:人|方)?|企划|宣传|发行|鸣谢|封面|文案|OP|SP|Arranged\s*by|Produced\s*by|Mixed\s*by|Mastered\s*by|Recorded\s*by)\s*[:：]/i;
+      const _VIVO_ANY_CREDIT_RE = /^(?:作词|作曲|词|曲|Lyricist|Composer)\s*[:：]/i;
+      const _VIVO_MAX_LRC_CS = (99 * 60 + 59) * 100 + 99;
+
+      function _sanitizeVivoLrcText(raw) {
+        return String(raw || "")
+          .replace(/\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/g, " ")
+          .replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, "")
+          .replace(/[\r\n\u2028\u2029]+/g, " ")
+          .replace(/\^/g, "\uff3e")
+          .replace(/[ \t]+/g, " ")
+          .trim();
+      }
+
+      function _buildInstantBootstrapVivoLrc(track) {
+        const t = _sanitizeVivoLrcText((track && track.title) || "LGMP");
+        const ar = _sanitizeVivoLrcText((track && track.artist) || "");
+        const line = ar && ar !== t ? `${t} · ${ar}` : t;
+        return `[00:00.00]${line}\r\n`;
+      }
+
       function buildWholeLrcForNativeIsland(track) {
-        if (!track || !state.islandLyricEnabled || !Array.isArray(track.lyrics) || !track.lyrics.length) return "";
-        if (track.lyrics._unsynced) return "";
-        if (track.lyrics.length <= 1 && !track._lyricsResolved) return "";
+        if (!track || !state.islandLyricEnabled) return "";
+        if (track.lyrics && track.lyrics._unsynced) return "";
+        if (!Array.isArray(track.lyrics) || !track.lyrics.length) {
+          return (!track._lyricsResolved && !track.isLocal) ? _buildInstantBootstrapVivoLrc(track) : "";
+        }
+        if (track.lyrics.length <= 1 && !track._lyricsResolved) {
+          return track.isLocal ? "" : _buildInstantBootstrapVivoLrc(track);
+        }
         const offsetSec = (typeof getTrackLyricOffsetSec === "function") ? (Number(getTrackLyricOffsetSec(track)) || 0) : 0;
         const firstTxt = (track.lyrics[0] && track.lyrics[0].text) ? String(track.lyrics[0].text) : "";
         const lastTime = Number((track.lyrics[track.lyrics.length - 1] && track.lyrics[track.lyrics.length - 1].time) || 0);
-        const cacheKey = `${track.lyrics.length}:${Math.round(offsetSec * 1000)}:${Math.round(lastTime * 100)}:${firstTxt}`;
+        const cacheKey = `v2:${Boolean(track._lyricsResolved)}:${track.lyrics.length}:${Math.round(offsetSec * 1000)}:${Math.round(lastTime * 100)}:${firstTxt}`;
         if (track._cachedVivoWholeLrcKey === cacheKey && typeof track._cachedVivoWholeLrc === "string") {
           return track._cachedVivoWholeLrc;
         }
-        const entries = [];
+        const rawRows = [];
+        let hasNonCreditRow = false;
         for (let i = 0; i < track.lyrics.length; i++) {
           const row = track.lyrics[i];
-          const txt = row && row.text
-            ? String(row.text)
-                .replace(/\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/g, " ")
-                .replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, "")
-                .replace(/[\r\n]+/g, " ")
-                .trim()
-            : "";
+          const txt = row && row.text ? _sanitizeVivoLrcText(row.text) : "";
           if (!txt || txt.startsWith("正在加载《")) continue;
           const adjSec = Math.max(0, (Number(row.time) || 0) - offsetSec);
-          const totalCs = Math.round(adjSec * 100);
-          entries.push({ cs: totalCs, txt });
+          const totalCs = Math.min(_VIVO_MAX_LRC_CS, Math.round(adjSec * 100));
+          const isSecCredit = totalCs <= 1200 && _VIVO_SECONDARY_CREDIT_RE.test(txt);
+          const isPriCredit = totalCs <= 1200 && _VIVO_ANY_CREDIT_RE.test(txt);
+          if (!isSecCredit && !isPriCredit) hasNonCreditRow = true;
+          rawRows.push({ cs: totalCs, txt, isSecCredit, isPriCredit });
         }
-        if (!entries.length) return "";
+        if (!rawRows.length) return (!track._lyricsResolved && !track.isLocal) ? _buildInstantBootstrapVivoLrc(track) : "";
+        const entries = hasNonCreditRow ? rawRows.filter((r) => !r.isSecCredit) : rawRows;
         entries.sort((a, b) => a.cs - b.cs);
         const merged = [];
         for (let i = 0; i < entries.length; i++) {
           const cur = entries[i];
           if (merged.length > 0 && merged[merged.length - 1].cs === cur.cs) {
-            if (merged[merged.length - 1].txt !== cur.txt) {
-              merged[merged.length - 1].txt += " / " + cur.txt;
+            const lastM = merged[merged.length - 1];
+            if (lastM.txt !== cur.txt && (lastM._segCnt || 1) < 2) {
+              lastM.txt += " / " + cur.txt;
+              lastM._segCnt = (lastM._segCnt || 1) + 1;
             }
           } else {
-            merged.push({ cs: cur.cs, txt: cur.txt });
+            merged.push({ cs: cur.cs, txt: cur.txt, _segCnt: 1, isPriCredit: cur.isPriCredit });
           }
         }
-        // Zero-Cold-Start Opening Anchor: ensure WholeLyricManager has an active [00:00.00] line from t=0.000s
-        // so expanded Atomic Island enters LYRIC_MODE immediately instead of waiting 1-2s in Static Artist Mode!
         if (merged.length > 0 && merged[0].cs > 0) {
           if (merged[0].cs <= 90) {
             merged[0].cs = 0;
           } else {
-            merged.unshift({ cs: 0, txt: "♪ " + merged[0].txt });
+            merged.unshift({ cs: 0, txt: "♪ " + merged[0].txt, _segCnt: 1, isPriCredit: false });
+          }
+        } else if (merged.length >= 2 && merged[0].cs === 0 && merged[0].isPriCredit) {
+          let firstVocal = null;
+          let lastPriCs = 0;
+          for (let k = 0; k < merged.length; k++) {
+            if (merged[k].isPriCredit) { lastPriCs = merged[k].cs; }
+            else { firstVocal = merged[k]; break; }
+          }
+          if (firstVocal && firstVocal.cs >= lastPriCs + 220) {
+            const previewCs = Math.max(85, lastPriCs + 110);
+            merged.push({ cs: previewCs, txt: "♪ " + firstVocal.txt, _segCnt: 1, isPriCredit: false });
+            merged.sort((a, b) => a.cs - b.cs);
           }
         }
-        const out = merged.map((it) => {
+        let built = "";
+        for (let i = 0; i < merged.length; i++) {
+          const it = merged[i];
           const mm = String(Math.floor(it.cs / 6000)).padStart(2, "0");
           const ss = String(Math.floor((it.cs % 6000) / 100)).padStart(2, "0");
           const cs = String(it.cs % 100).padStart(2, "0");
-          return `[${mm}:${ss}.${cs}]${it.txt}`;
-        });
-        const built = out.join("\n");
+          built += `[${mm}:${ss}.${cs}]${it.txt}\r\n`;
+        }
         track._cachedVivoWholeLrcKey = cacheKey;
         track._cachedVivoWholeLrc = built;
         return built;
@@ -9405,10 +9443,12 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
                   cand.streamUrl = freshUrl;
                   cand.streamUrlTs = Date.now();
                   _warmAudioCdnPreconnect(freshUrl);
+                  _warmStandbyAudioBuffer(freshUrl);
                 }
               });
             } else if (hasFreshUrl) {
               _warmAudioCdnPreconnect(cand.streamUrl);
+              _warmStandbyAudioBuffer(cand.streamUrl);
             }
           }
         }
@@ -9778,6 +9818,35 @@ ${state.playbackRate || 1}`;
 
       let _lastPrefetchedSourceKey = "";
       let _lastPreconnectedOrigin = "";
+      let _standbyPreloadAudio = null;
+      let _lastStandbyWarmedUrl = "";
+
+      function _warmStandbyAudioBuffer(streamUrl) {
+        try {
+          const u = String(streamUrl || "");
+          if (!u || !/^https?:\/\//i.test(u) || u === _lastStandbyWarmedUrl) return;
+          if (htmlAudio && htmlAudio.src === u) return;
+          _lastStandbyWarmedUrl = u;
+          if (!_standbyPreloadAudio && typeof Audio === "function") {
+            const prevLast = (typeof window !== "undefined") ? window.__lastAudioInstance : undefined;
+            _standbyPreloadAudio = new Audio();
+            if (typeof window !== "undefined" && prevLast) window.__lastAudioInstance = prevLast;
+            _standbyPreloadAudio.muted = true;
+            _standbyPreloadAudio.volume = 0;
+            _standbyPreloadAudio.preload = "auto";
+            const haltAfterHeader = () => {
+              try { _standbyPreloadAudio.pause(); } catch (_) {}
+            };
+            _standbyPreloadAudio.addEventListener("loadeddata", haltAfterHeader);
+            _standbyPreloadAudio.addEventListener("canplay", haltAfterHeader);
+          }
+          if (_standbyPreloadAudio) {
+            _standbyPreloadAudio.crossOrigin = "anonymous";
+            _standbyPreloadAudio.src = u;
+            if (typeof _standbyPreloadAudio.load === "function") _standbyPreloadAudio.load();
+          }
+        } catch (_) {}
+      }
 
       function _warmAudioCdnPreconnect(streamUrl) {
         try {
@@ -9882,10 +9951,10 @@ ${state.playbackRate || 1}`;
         _cancelEarlyNeighborPrefetch();
         _earlyNeighborPrefetchTimer = setTimeout(() => {
           _earlyNeighborPrefetchTimer = null;
-          if (state.isPlaying && Number(state.currentTime || 0) >= 1.2) {
-            prefetchAdjacentTracksNow(false);
+          if (state.isPlaying) {
+            prefetchAdjacentTracksNow(false, true);
           }
-        }, typeof delayMs === "number" ? delayMs : 1200);
+        }, typeof delayMs === "number" ? delayMs : 260);
       }
 
       function maybePrefetchUpcomingTrack() {
@@ -10017,7 +10086,7 @@ ${state.playbackRate || 1}`;
         _forceNextNativePosSync = true;
         _lastNativeMsSyncTs = Date.now();
         syncNativeMediaSession();
-        scheduleEarlyNeighborPrefetch(1100);
+        scheduleEarlyNeighborPrefetch(220);
       });
       const _onAudioCanPlayReady = () => {
         const wasBuf = _isAudioBuffering;
@@ -16775,7 +16844,9 @@ ${state.playbackRate || 1}`;
 
       /* ==================== 全量实用功能引擎：插队 / IndexedDB 真离线缓存 / 网易云盘 / 智能省流与跳过试听 ==================== */
       try {
-        state.smartCellularSave = localStorage.getItem("lg_smart_cell_br_v1") === "1";
+        const _rawCellPref = localStorage.getItem("lg_smart_cell_br_v1");
+        const _isRealNativeApk = Boolean(window.AndroidBridge && typeof window.AndroidBridge.getAppPackageName === "function");
+        state.smartCellularSave = _rawCellPref === null ? _isRealNativeApk : (_rawCellPref === "1");
         const savedSkipTrial = localStorage.getItem("lg_skip_trial_v1");
         state.autoSkipTrialClips = savedSkipTrial === null ? true : (savedSkipTrial === "1");
       } catch (_) {
