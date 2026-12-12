@@ -1,0 +1,14 @@
+# Local keystores & signing artifacts
+*.keystore
+*.jks
+*.idsig
+
+# Build intermediates
+classes.dex
+unsigned.apk
+unaligned.apk
+aligned.apk
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
