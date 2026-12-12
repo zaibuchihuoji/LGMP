@@ -197,9 +197,8 @@
     if-eqz p1, :done
     invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
     move-result-object v0
-    invoke-static {v0}, Lcom/liquidglass/music/VendorIslandHelper;->hasHyperFocusPermission(Landroid/content/Context;)Z
-    move-result v1
-    if-nez v1, :direct_fgs
+    # CRITICAL HYPEROS 3 FIX: Even when canShowFocus == true, HyperOS 3 AuthManager queries com.xiaomi.xmsf!
+    # Always run the 100ms XMSF OEM-chain-9 firewall pulse whenever Shizuku is granted!
     invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->checkSelfPermission()Z
     move-result v1
     if-eqz v1, :direct_fgs

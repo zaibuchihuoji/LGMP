@@ -40,6 +40,7 @@
 .field private static noisyRegistered:Z
 .field private static lastRendererPrioPlaying:I
 .field private static focusListener:Lcom/liquidglass/music/AudioFocusListener;
+.field private static pendingHyperState:Landroid/media/session/PlaybackState;
 
 # Registers: v0=float(1.0f), v1=bool(false)
 .method static constructor <clinit>()V
@@ -86,6 +87,20 @@
     move-result-object v2
     check-cast v2, Landroid/app/NotificationManager;
     if-eqz v2, :skip_channel
+    invoke-virtual {v2, v1}, Landroid/app/NotificationManager;->createNotificationChannel(Landroid/app/NotificationChannel;)V
+    new-instance v1, Landroid/app/NotificationChannel;
+    const-string v3, "lgmp_hyper_media_v4"
+    const/4 v4, 0x3
+    invoke-direct {v1, v3, v3, v4}, Landroid/app/NotificationChannel;-><init>(Ljava/lang/String;Ljava/lang/CharSequence;I)V
+    const-string v3, "正在播放"
+    invoke-virtual {v1, v3}, Landroid/app/NotificationChannel;->setName(Ljava/lang/CharSequence;)V
+    const/4 v3, 0x0
+    invoke-virtual {v1, v3}, Landroid/app/NotificationChannel;->setShowBadge(Z)V
+    invoke-virtual {v1, v3}, Landroid/app/NotificationChannel;->enableVibration(Z)V
+    const/4 v3, 0x0
+    invoke-virtual {v1, v3, v3}, Landroid/app/NotificationChannel;->setSound(Landroid/net/Uri;Landroid/media/AudioAttributes;)V
+    const/4 v3, 0x1
+    invoke-virtual {v1, v3}, Landroid/app/NotificationChannel;->setLockscreenVisibility(I)V
     invoke-virtual {v2, v1}, Landroid/app/NotificationManager;->createNotificationChannel(Landroid/app/NotificationChannel;)V
     :skip_channel
 
@@ -134,8 +149,13 @@
 
     sput-object v1, Lcom/liquidglass/music/MediaSessionHelper;->session:Landroid/media/session/MediaSession;
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->seedInitialMetadataIfEmpty()V
+    # On HyperOS 3, activating MediaSession before StatusBarNotification 1001 exists causes MiuiIslandMediaControllerImpl NPE!
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v2
+    if-nez v2, :after_ens_active
     const/4 v2, 0x1
     invoke-virtual {v1, v2}, Landroid/media/session/MediaSession;->setActive(Z)V
+    :after_ens_active
 
     sget-boolean v1, Lcom/liquidglass/music/MediaSessionHelper;->noisyRegistered:Z
     if-nez v1, :skip_noisy
@@ -1603,9 +1623,24 @@
     invoke-static {v5}, Lcom/liquidglass/music/NotifViewsHelper;->addCustomPlaybackActions(Landroid/media/session/PlaybackState$Builder;)V
     invoke-virtual {v5}, Landroid/media/session/PlaybackState$Builder;->build()Landroid/media/session/PlaybackState;
     move-result-object v5
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v6
+    if-eqz v6, :commit_pb_now
+    const/16 v6, 0x3e9
+    invoke-static {v0, v6}, Lcom/liquidglass/music/VendorIslandHelper;->isNotificationActive(Landroid/content/Context;I)Z
+    move-result v6
+    if-nez v6, :commit_pb_now
+    sput-object v5, Lcom/liquidglass/music/MediaSessionHelper;->pendingHyperState:Landroid/media/session/PlaybackState;
+    const/4 v6, 0x1
+    sput-boolean v6, Lcom/liquidglass/music/MediaSessionHelper;->forceFreshAlert:Z
+    goto :after_pb_commit
+    :commit_pb_now
+    const/4 v6, 0x0
+    sput-object v6, Lcom/liquidglass/music/MediaSessionHelper;->pendingHyperState:Landroid/media/session/PlaybackState;
     invoke-virtual {v1, v5}, Landroid/media/session/MediaSession;->setPlaybackState(Landroid/media/session/PlaybackState;)V
     const/4 v5, 0x1
     invoke-virtual {v1, v5}, Landroid/media/session/MediaSession;->setActive(Z)V
+    :after_pb_commit
     invoke-static {v12}, Lcom/liquidglass/music/MediaSessionHelper;->maybePushWholeLrcExtras(Z)V
     if-eqz v12, :after_meta_confirm_sched
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->scheduleCoalescedPostMetaConfirm()V
@@ -1636,6 +1671,16 @@
     invoke-virtual {v9, v10}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v10
     if-eqz v10, :store_notif_sig
+    if-eqz v8, :skip_fg_jmp
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v10
+    if-eqz v10, :skip_fg_jmp
+    const/16 v10, 0x3e9
+    invoke-static {v0, v10}, Lcom/liquidglass/music/VendorIslandHelper;->isNotificationActive(Landroid/content/Context;I)Z
+    move-result v10
+    if-nez v10, :skip_fg_jmp
+    goto :store_notif_sig
+    :skip_fg_jmp
     goto :skip_fg
     :store_notif_sig
     sput-object v9, Lcom/liquidglass/music/MediaSessionHelper;->lastNotifSig:Ljava/lang/String;
@@ -1659,8 +1704,15 @@
     sget v5, Landroid/os/Build$VERSION;->SDK_INT:I
     const/16 v6, 0x1a
     if-lt v5, v6, :old_builder
-    new-instance v5, Landroid/app/Notification$Builder;
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v5
+    if-eqz v5, :std_media_ch
+    const-string v6, "lgmp_hyper_media_v4"
+    goto :mk_media_b
+    :std_media_ch
     const-string v6, "liuli_media_silent_v3"
+    :mk_media_b
+    new-instance v5, Landroid/app/Notification$Builder;
     invoke-direct {v5, v0, v6}, Landroid/app/Notification$Builder;-><init>(Landroid/content/Context;Ljava/lang/String;)V
     const/4 v6, 0x0
     invoke-virtual {v5, v6}, Landroid/app/Notification$Builder;->setColorized(Z)Landroid/app/Notification$Builder;
@@ -1808,11 +1860,26 @@
     invoke-virtual {v7, v9, v6}, Landroid/app/NotificationManager;->notify(ILandroid/app/Notification;)V
     :skip_notify
 
+    # Now that StatusBarNotification 1001 is posted in NotificationManager, commit deferred HyperOS PlaybackState + setActive(true)!
+    sget-object v7, Lcom/liquidglass/music/MediaSessionHelper;->pendingHyperState:Landroid/media/session/PlaybackState;
+    if-eqz v7, :after_deferred_hyper_pb
+    const/4 v9, 0x0
+    sput-object v9, Lcom/liquidglass/music/MediaSessionHelper;->pendingHyperState:Landroid/media/session/PlaybackState;
+    invoke-virtual {v1, v7}, Landroid/media/session/MediaSession;->setPlaybackState(Landroid/media/session/PlaybackState;)V
+    const/4 v7, 0x1
+    invoke-virtual {v1, v7}, Landroid/media/session/MediaSession;->setActive(Z)V
+    :after_deferred_hyper_pb
+
     if-eqz v8, :skip_fg
     sget-boolean v7, Lcom/liquidglass/music/MediaSessionHelper;->forceFreshAlert:Z
     if-nez v7, :do_fg_promote
     sget-boolean v7, Lcom/liquidglass/music/MediaPlaybackService;->isRunning:Z
-    if-nez v7, :skip_fg
+    if-nez v7, :chk_hyper_fgs_sync
+    goto :do_fg_promote
+    :chk_hyper_fgs_sync
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v7
+    if-eqz v7, :skip_fg
     :do_fg_promote
     const/4 v7, 0x0
     sput-boolean v7, Lcom/liquidglass/music/MediaSessionHelper;->forceFreshAlert:Z

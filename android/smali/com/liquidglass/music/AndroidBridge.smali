@@ -320,3 +320,22 @@
     invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
     return-wide v2
 .end method
+
+.method public getIslandDiagJson()Ljava/lang/String;
+    .locals 1
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    iget-object v0, p0, Lcom/liquidglass/music/AndroidBridge;->act:Landroid/app/Activity;
+    invoke-static {v0}, Lcom/liquidglass/music/VendorIslandHelper;->getIslandDiagJson(Landroid/content/Context;)Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+.end method
+
+.method public setHyperForceFocusMode(Z)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1}, Lcom/liquidglass/music/VendorIslandHelper;->setHyperForceFocusMode(Z)V
+    return-void
+.end method
+

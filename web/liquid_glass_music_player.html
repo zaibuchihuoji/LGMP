@@ -8500,7 +8500,9 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
           } else if (rom === "hyperos") {
             let st = "";
             try { st = window.AndroidBridge && window.AndroidBridge.getLiveUpdateStatus ? String(window.AndroidBridge.getLiveUpdateStatus()) : ""; } catch (_) {}
-            pillEl.textContent = st === "shizuku_unauth" ? "授权 Shizuku" : (st === "denied" ? "去授权" : "超级岛");
+            pillEl.textContent = st === "shizuku_unauth"
+              ? "授权 Shizuku"
+              : (st === "hyperos3_promo_off" ? "开实时动态" : (st === "denied" ? "去授权" : "超级岛"));
           } else if (rom === "coloros") {
             let st = "";
             try { st = window.AndroidBridge && window.AndroidBridge.getLiveUpdateStatus ? String(window.AndroidBridge.getLiveUpdateStatus()) : ""; } catch (_) {}
@@ -8528,13 +8530,22 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
           showToast("请在弹出的 Shizuku 窗口点击允许，即可解锁澎湃超级岛实时歌词");
           return;
         }
+        if (state.islandLyricEnabled && rom === "hyperos" && st === "hyperos3_promo_off") {
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.openLiveUpdateSettings === "function") {
+              window.AndroidBridge.openLiveUpdateSettings();
+            }
+          } catch (_) {}
+          showToast("请在系统设置中为 LGMP 开启「实时动态 / 实时更新」以显示澎湃超级岛歌词");
+          return;
+        }
         if (state.islandLyricEnabled && st === "denied" && (rom === "hyperos" || rom === "coloros")) {
           try {
             if (window.AndroidBridge && typeof window.AndroidBridge.openLiveUpdateSettings === "function") {
               window.AndroidBridge.openLiveUpdateSettings();
             }
           } catch (_) {}
-          showToast(rom === "hyperos" ? "基础音乐岛已就绪；自定义歌词岛请开启「焦点通知」或运行 Shizuku 授权" : "请在系统通知设置中开启「流体云 / 实时更新」权限");
+          showToast(rom === "hyperos" ? "请在系统通知设置中开启通知与实时动态权限" : "请在系统通知设置中开启「流体云 / 实时更新」权限");
           return;
         }
         state.islandLyricEnabled = !state.islandLyricEnabled;
@@ -8548,7 +8559,9 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         _lastNativeLyricSent = "__force_resync__";
         syncNativeMediaSession();
         const name = rom === "vivo" ? "原子岛歌词" : (rom === "hyperos" ? "澎湃超级岛歌词" : (rom === "coloros" ? "ColorOS 流体云歌词" : "灵动岛实时歌词"));
-        showToast(state.islandLyricEnabled ? `已开启${name}` : `已关闭${name}`);
+        showToast(state.islandLyricEnabled
+          ? (rom === "hyperos" ? "已开启澎湃超级岛歌词（退回桌面即可在顶部超级岛查看）" : `已开启${name}`)
+          : `已关闭${name}`);
       }
 
       window.__onShizukuStateChanged = function() {

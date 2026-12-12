@@ -259,7 +259,7 @@
     invoke-virtual {v5}, Landroid/os/Parcel;->recycle()V
 
     :after_wait
-    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->refreshSessionAndNotification()V
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->postRefreshOnMainLooper()V
     const-string v0, "window.__onShizukuUnlockDone && window.__onShizukuUnlockDone('ok')"
     invoke-static {v0}, Lcom/liquidglass/music/MediaSessionHelper;->dispatchJs(Ljava/lang/String;)V
     :try_proc_end

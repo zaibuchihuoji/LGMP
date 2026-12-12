@@ -4,10 +4,11 @@
 # ROM family constants:
 # 0 = AOSP / Generic Android 16 Live Updates
 # 1 = vivo / iQOO OriginOS (CooperateController vivomusicmix)
-# 2 = Xiaomi / Redmi / POCO HyperOS (Media Super Island + Dedicated FGS Focus V3 Super Island)
+# 2 = Xiaomi / Redmi / POCO HyperOS (Media Super Island + Android 16 Live Updates Super Island + Shizuku Focus V3 Split-Lyric Super Island)
 # 3 = OPPO / OnePlus / realme ColorOS (Music Fluid Cloud + lyricInfo + Live Updates Fluid Cloud)
 
 .field public static forcedRomFamily:I
+.field public static hyperForceFocusMode:Z
 .field private static cachedRomFamily:I
 .field private static cachedCoverGenId:I
 .field private static cachedScaledCoverIcon:Landroid/graphics/drawable/Icon;
@@ -26,6 +27,7 @@
     sput v0, Lcom/liquidglass/music/VendorIslandHelper;->cachedRingPct:I
     const/4 v0, 0x0
     sput-boolean v0, Lcom/liquidglass/music/VendorIslandHelper;->hyperChannelReady:Z
+    sput-boolean v0, Lcom/liquidglass/music/VendorIslandHelper;->hyperForceFocusMode:Z
     return-void
 .end method
 
@@ -260,6 +262,109 @@
     return v0
 .end method
 
+.method public static setHyperForceFocusMode(Z)V
+    .locals 0
+    sput-boolean p0, Lcom/liquidglass/music/VendorIslandHelper;->hyperForceFocusMode:Z
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->postRefreshOnMainLooper()V
+    return-void
+.end method
+
+# Checks whether a given notification ID is currently live in NotificationManager (API 23+)
+.method public static isNotificationActive(Landroid/content/Context;I)Z
+    .locals 5
+    const/4 v0, 0x0
+    if-eqz p0, :ret_false
+    sget v1, Landroid/os/Build$VERSION;->SDK_INT:I
+    const/16 v2, 0x17
+    if-lt v1, v2, :ret_true
+    :try_start
+    const-string v1, "notification"
+    invoke-virtual {p0, v1}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+    move-result-object v1
+    check-cast v1, Landroid/app/NotificationManager;
+    if-eqz v1, :ret_false
+    invoke-virtual {v1}, Landroid/app/NotificationManager;->getActiveNotifications()[Landroid/service/notification/StatusBarNotification;
+    move-result-object v1
+    if-eqz v1, :ret_false
+    array-length v2, v1
+    const/4 v3, 0x0
+    :loop
+    if-ge v3, v2, :ret_false
+    aget-object v4, v1, v3
+    if-eqz v4, :next
+    invoke-virtual {v4}, Landroid/service/notification/StatusBarNotification;->getId()I
+    move-result v4
+    if-ne v4, p1, :next
+    const/4 v0, 0x1
+    return v0
+    :next
+    add-int/lit8 v3, v3, 0x1
+    goto :loop
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :ret_true
+    :ret_true
+    const/4 v0, 0x1
+    return v0
+    :ret_false
+    const/4 v0, 0x0
+    return v0
+.end method
+
+.method public static areNotificationsEnabledSafe(Landroid/content/Context;)Z
+    .locals 3
+    const/4 v0, 0x1
+    if-eqz p0, :ret_def
+    sget v1, Landroid/os/Build$VERSION;->SDK_INT:I
+    const/16 v2, 0x18
+    if-lt v1, v2, :ret_def
+    :try_start
+    const-string v1, "notification"
+    invoke-virtual {p0, v1}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+    move-result-object v1
+    check-cast v1, Landroid/app/NotificationManager;
+    if-eqz v1, :ret_def
+    invoke-virtual {v1}, Landroid/app/NotificationManager;->areNotificationsEnabled()Z
+    move-result v0
+    return v0
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :ret_def
+    :ret_def
+    return v0
+.end method
+
+# API 36+ NotificationManager.canPostPromotedNotifications() check (used by HyperOS 3 Live Updates & ColorOS 16)
+.method public static canPostPromotedOngoing(Landroid/content/Context;)Z
+    .locals 5
+    const/4 v0, 0x0
+    if-eqz p0, :ret_false
+    sget v1, Landroid/os/Build$VERSION;->SDK_INT:I
+    const/16 v2, 0x24
+    if-lt v1, v2, :ret_false
+    :try_start
+    const-string v1, "notification"
+    invoke-virtual {p0, v1}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+    move-result-object v1
+    check-cast v1, Landroid/app/NotificationManager;
+    if-eqz v1, :ret_false
+    invoke-virtual {v1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+    move-result-object v2
+    new-array v3, v0, [Ljava/lang/Class;
+    const-string v4, "canPostPromotedNotifications"
+    invoke-virtual {v2, v4, v3}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+    move-result-object v2
+    new-array v3, v0, [Ljava/lang/Object;
+    invoke-virtual {v2, v1, v3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v1
+    check-cast v1, Ljava/lang/Boolean;
+    invoke-virtual {v1}, Ljava/lang/Boolean;->booleanValue()Z
+    move-result v0
+    return v0
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :ret_false
+    :ret_false
+    return v0
+.end method
+
 .method public static getHyperFocusProtocol(Landroid/content/Context;)I
     .locals 3
     const/4 v0, 0x3
@@ -295,7 +400,6 @@
 .end method
 
 # Official Xiaomi Focus Notification permission check (dev.mi.com pId=2131):
-# MUST default to FALSE (0x0) when provider returns null or canShowFocus=false!
 .method public static hasHyperFocusPermission(Landroid/content/Context;)Z
     .locals 5
     const/4 v0, 0x0
@@ -331,22 +435,42 @@
     return v0
 .end method
 
-.method public static canPublishHyperFocusLyric(Landroid/content/Context;)Z
-    .locals 2
+# Routing decision for HyperOS:
+# - On HyperOS 3 (SDK >= 36), Xiaomi added AuthManager (com.xiaomi.xmsf) + SignatureChecker on miui.focus.param
+#   even when user turns ON canShowFocus in Settings! Therefore:
+#   * If Shizuku is granted -> use Focus V3 Split-Lyric (ID 1003) with 100ms XMSF firewall pulse!
+#   * If hyperForceFocusMode is true (for LSPosed UnlockFocusWhitelist users) -> use Focus V3 (ID 1003)!
+#   * Otherwise on SDK >= 36 -> return FALSE so LiveIslandHelper posts Pure Android 16 Live Updates ("实时通知", ID 1002)
+#     with ZERO miui.focus.param keys (bypasses Xiaomi Focus whitelist completely, 0 Root / 0 Shizuku)!
+# - On HyperOS 2 (SDK < 36, before AuthManager and before Android 16 Live Updates), use Focus V2/V3 if canShowFocus is true.
+.method public static shouldUseHyperFocusV3(Landroid/content/Context;)Z
+    .locals 3
     invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
     move-result v0
     if-eqz v0, :no
-    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->hasHyperFocusPermission(Landroid/content/Context;)Z
-    move-result v0
     const/4 v1, 0x1
+    sget-boolean v0, Lcom/liquidglass/music/VendorIslandHelper;->hyperForceFocusMode:Z
     if-nez v0, :yes
     invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->checkSelfPermission()Z
     move-result v0
-    if-eqz v0, :no
+    if-nez v0, :yes
+    sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
+    const/16 v2, 0x24
+    if-ge v0, v2, :no
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->hasHyperFocusPermission(Landroid/content/Context;)Z
+    move-result v0
+    return v0
     :yes
     return v1
     :no
     const/4 v0, 0x0
+    return v0
+.end method
+
+.method public static canPublishHyperFocusLyric(Landroid/content/Context;)Z
+    .locals 1
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->shouldUseHyperFocusV3(Landroid/content/Context;)Z
+    move-result v0
     return v0
 .end method
 
@@ -436,6 +560,36 @@
     return-object v0
 .end method
 
+# Renders anti-aliased rounded-square Bitmap (size x size, corner radius px) using BitmapShader
+.method public static createRoundedCoverBitmap(Landroid/graphics/Bitmap;IF)Landroid/graphics/Bitmap;
+    .locals 6
+    const/4 v0, 0x1
+    invoke-static {p0, p1, p1, v0}, Landroid/graphics/Bitmap;->createScaledBitmap(Landroid/graphics/Bitmap;IIZ)Landroid/graphics/Bitmap;
+    move-result-object v1
+    :try_start
+    sget-object v2, Landroid/graphics/Bitmap$Config;->ARGB_8888:Landroid/graphics/Bitmap$Config;
+    invoke-static {p1, p1, v2}, Landroid/graphics/Bitmap;->createBitmap(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;
+    move-result-object v2
+    new-instance v3, Landroid/graphics/Canvas;
+    invoke-direct {v3, v2}, Landroid/graphics/Canvas;-><init>(Landroid/graphics/Bitmap;)V
+    new-instance v4, Landroid/graphics/Paint;
+    invoke-direct {v4, v0}, Landroid/graphics/Paint;-><init>(I)V
+    new-instance v0, Landroid/graphics/BitmapShader;
+    sget-object v5, Landroid/graphics/Shader$TileMode;->CLAMP:Landroid/graphics/Shader$TileMode;
+    invoke-direct {v0, v1, v5, v5}, Landroid/graphics/BitmapShader;-><init>(Landroid/graphics/Bitmap;Landroid/graphics/Shader$TileMode;Landroid/graphics/Shader$TileMode;)V
+    invoke-virtual {v4, v0}, Landroid/graphics/Paint;->setShader(Landroid/graphics/Shader;)Landroid/graphics/Shader;
+    new-instance v0, Landroid/graphics/RectF;
+    const/4 v5, 0x0
+    int-to-float p1, p1
+    invoke-direct {v0, v5, v5, p1, p1}, Landroid/graphics/RectF;-><init>(FFFF)V
+    invoke-virtual {v3, v0, p2, p2, v4}, Landroid/graphics/Canvas;->drawRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Paint;)V
+    return-object v2
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :ret_scaled
+    :ret_scaled
+    return-object v1
+.end method
+
 .method public static buildHyperMediaShareJson(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
     .locals 5
     if-nez p0, :t_ok
@@ -487,9 +641,19 @@
     return-object v2
 .end method
 
+# Only attach miui.focus.param.media on ID 1001 when Shizuku/forced Focus bypass is active;
+# otherwise keep ID 1001 100% pure MediaStyle so SignatureChecker never blocks custom-signed com.apple.android.music!
 .method public static attachHyperMediaShareToBuilder(Landroid/app/Notification$Builder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 3
     if-eqz p0, :done
+    invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->checkSelfPermission()Z
+    move-result v0
+    if-eqz v0, :chk_forced
+    goto :do_attach
+    :chk_forced
+    sget-boolean v0, Lcom/liquidglass/music/VendorIslandHelper;->hyperForceFocusMode:Z
+    if-eqz v0, :done
+    :do_attach
     :try_start
     invoke-static {p1, p2, p3}, Lcom/liquidglass/music/VendorIslandHelper;->buildHyperMediaShareJson(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
     move-result-object v0
@@ -508,6 +672,14 @@
 .method public static attachHyperMediaShareToNotification(Landroid/app/Notification;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 3
     if-eqz p0, :done
+    invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->checkSelfPermission()Z
+    move-result v0
+    if-eqz v0, :chk_forced
+    goto :do_attach
+    :chk_forced
+    sget-boolean v0, Lcom/liquidglass/music/VendorIslandHelper;->hyperForceFocusMode:Z
+    if-eqz v0, :done
+    :do_attach
     iget-object v0, p0, Landroid/app/Notification;->extras:Landroid/os/Bundle;
     if-eqz v0, :done
     :try_start
@@ -543,13 +715,14 @@
 
     :scale_new
     const/16 v1, 0x78
-    const/4 v2, 0x1
-    invoke-static {p1, v1, v1, v2}, Landroid/graphics/Bitmap;->createScaledBitmap(Landroid/graphics/Bitmap;IIZ)Landroid/graphics/Bitmap;
+    const/high16 v2, 0x41d00000
+    invoke-static {p1, v1, v2}, Lcom/liquidglass/music/VendorIslandHelper;->createRoundedCoverBitmap(Landroid/graphics/Bitmap;IF)Landroid/graphics/Bitmap;
     move-result-object v1
     invoke-static {v1}, Landroid/graphics/drawable/Icon;->createWithBitmap(Landroid/graphics/Bitmap;)Landroid/graphics/drawable/Icon;
     move-result-object v1
-    const/16 v3, 0x58
-    invoke-static {p1, v3, v3, v2}, Landroid/graphics/Bitmap;->createScaledBitmap(Landroid/graphics/Bitmap;IIZ)Landroid/graphics/Bitmap;
+    const/16 v2, 0x60
+    const/high16 v3, 0x41b00000
+    invoke-static {p1, v2, v3}, Lcom/liquidglass/music/VendorIslandHelper;->createRoundedCoverBitmap(Landroid/graphics/Bitmap;IF)Landroid/graphics/Bitmap;
     move-result-object v2
     invoke-static {v2}, Landroid/graphics/drawable/Icon;->createWithBitmap(Landroid/graphics/Bitmap;)Landroid/graphics/drawable/Icon;
     move-result-object v2
@@ -564,6 +737,17 @@
     const v0, 0x7f020008
     invoke-static {p0, v0}, Landroid/graphics/drawable/Icon;->createWithResource(Landroid/content/Context;I)Landroid/graphics/drawable/Icon;
     move-result-object v0
+    return-object v0
+.end method
+
+.method public static getOrBuildHyperLiveSmallIcon(Landroid/content/Context;Landroid/graphics/Bitmap;)Landroid/graphics/drawable/Icon;
+    .locals 1
+    invoke-static {p0, p1}, Lcom/liquidglass/music/VendorIslandHelper;->getOrBuildScaledCoverIcon(Landroid/content/Context;Landroid/graphics/Bitmap;)Landroid/graphics/drawable/Icon;
+    move-result-object v0
+    sget-object p0, Lcom/liquidglass/music/VendorIslandHelper;->cachedSmallIslandIcon:Landroid/graphics/drawable/Icon;
+    if-eqz p0, :ret_big
+    return-object p0
+    :ret_big
     return-object v0
 .end method
 
@@ -628,7 +812,7 @@
     move-result-object v8
     sput p0, Lcom/liquidglass/music/VendorIslandHelper;->cachedRingPct:I
     sput-object v8, Lcom/liquidglass/music/VendorIslandHelper;->cachedRingIcon:Landroid/graphics/drawable/Icon;
-    return v8
+    return-object v8
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_err
     :catch_err
@@ -701,7 +885,6 @@
     invoke-virtual {v2}, Ljava/lang/String;->length()I
     move-result v3
     if-ge v3, v1, :short_line
-    # Single line exceeds left slot -> split remaining tail onto right side of camera cutout!
     invoke-virtual {p0, v3}, Ljava/lang/String;->substring(I)Ljava/lang/String;
     move-result-object v3
     invoke-virtual {v3}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -715,7 +898,6 @@
     goto :fill_arr
 
     :short_line
-    # Line fits on left -> show upcoming line (or song title) on right!
     if-eqz p1, :use_song_right
     invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
     move-result-object v3
@@ -782,6 +964,20 @@
     const/4 v2, 0x1
     invoke-virtual {v1, v2}, Landroid/app/NotificationChannel;->setLockscreenVisibility(I)V
     invoke-virtual {v0, v1}, Landroid/app/NotificationManager;->createNotificationChannel(Landroid/app/NotificationChannel;)V
+
+    new-instance v1, Landroid/app/NotificationChannel;
+    const-string v2, "lgmp_hyper_live_v4"
+    const-string v3, "\u8d85\u7ea7\u5c9b\u5b9e\u65f6\u901a\u77e5\u6b4c\u8bcd"
+    const/4 v4, 0x4
+    invoke-direct {v1, v2, v3, v4}, Landroid/app/NotificationChannel;-><init>(Ljava/lang/String;Ljava/lang/CharSequence;I)V
+    const/4 v2, 0x0
+    invoke-virtual {v1, v2}, Landroid/app/NotificationChannel;->setShowBadge(Z)V
+    invoke-virtual {v1, v2}, Landroid/app/NotificationChannel;->enableVibration(Z)V
+    const/4 v2, 0x0
+    invoke-virtual {v1, v2, v2}, Landroid/app/NotificationChannel;->setSound(Landroid/net/Uri;Landroid/media/AudioAttributes;)V
+    const/4 v2, 0x1
+    invoke-virtual {v1, v2}, Landroid/app/NotificationChannel;->setLockscreenVisibility(I)V
+    invoke-virtual {v0, v1}, Landroid/app/NotificationManager;->createNotificationChannel(Landroid/app/NotificationChannel;)V
     :mark_ok
     const/4 v0, 0x1
     sput-boolean v0, Lcom/liquidglass/music/VendorIslandHelper;->hyperChannelReady:Z
@@ -791,7 +987,347 @@
     return-void
 .end method
 
+# Sets full-length ShortCriticalText + android.shortCriticalText extra (NO 7-char truncation for HyperOS 3!)
+.method public static applyFullShortCriticalText(Landroid/app/Notification$Builder;Ljava/lang/String;)V
+    .locals 6
+    if-eqz p0, :done
+    if-eqz p1, :done
+    invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
+    move-result-object p1
+    invoke-virtual {p1}, Ljava/lang/String;->length()I
+    move-result v0
+    if-lez v0, :done
+    const/16 v1, 0x24
+    if-le v0, v1, :len_ok
+    const/4 v0, 0x0
+    invoke-virtual {p1, v0, v1}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+    move-result-object p1
+    :len_ok
+    :try_extra
+    new-instance v0, Landroid/os/Bundle;
+    invoke-direct {v0}, Landroid/os/Bundle;-><init>()V
+    const-string v1, "android.shortCriticalText"
+    invoke-virtual {v0, v1, p1}, Landroid/os/Bundle;->putString(Ljava/lang/String;Ljava/lang/String;)V
+    invoke-virtual {p0, v0}, Landroid/app/Notification$Builder;->addExtras(Landroid/os/Bundle;)Landroid/app/Notification$Builder;
+    :try_extra_end
+    .catch Ljava/lang/Throwable; {:try_extra .. :try_extra_end} :try_m
+    :try_m
+    :try_refl
+    invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+    move-result-object v0
+    const/4 v1, 0x1
+    new-array v2, v1, [Ljava/lang/Class;
+    const/4 v3, 0x0
+    const-class v4, Ljava/lang/String;
+    aput-object v4, v2, v3
+    const-string v4, "setShortCriticalText"
+    invoke-virtual {v0, v4, v2}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+    move-result-object v0
+    new-array v1, v1, [Ljava/lang/Object;
+    aput-object p1, v1, v3
+    invoke-virtual {v0, p0, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    :try_refl_end
+    .catch Ljava/lang/Throwable; {:try_refl .. :try_refl_end} :done
+    :done
+    return-void
+.end method
+
+# Applies Android 16 Notification.ProgressStyle with Apple Crimson Segment (#FFFA233B) + setStyledByProgress(false)
+.method public static applyHyperLiveProgressStyle(Landroid/app/Notification$Builder;I)V
+    .locals 10
+    if-eqz p0, :done
+    if-gez p1, :chk100
+    const/4 p1, 0x0
+    :chk100
+    const/16 v0, 0x64
+    if-le p1, v0, :clamped
+    move p1, v0
+    :clamped
+    :try_ps
+    const-string v0, "android.app.Notification$ProgressStyle"
+    invoke-static {v0}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
+    move-result-object v0
+    invoke-virtual {v0}, Ljava/lang/Class;->newInstance()Ljava/lang/Object;
+    move-result-object v1
+
+    # Try building two-color ProgressStyle$Segment list (Crimson #FFFA233B + #40FFFFFF)
+    :try_seg
+    const-string v2, "android.app.Notification$ProgressStyle$Segment"
+    invoke-static {v2}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
+    move-result-object v2
+    const/4 v3, 0x1
+    new-array v4, v3, [Ljava/lang/Class;
+    const/4 v5, 0x0
+    sget-object v6, Ljava/lang/Integer;->TYPE:Ljava/lang/Class;
+    aput-object v6, v4, v5
+    invoke-virtual {v2, v4}, Ljava/lang/Class;->getConstructor([Ljava/lang/Class;)Ljava/lang/reflect/Constructor;
+    move-result-object v4
+    const-string v7, "setColor"
+    new-array v8, v3, [Ljava/lang/Class;
+    aput-object v6, v8, v5
+    invoke-virtual {v2, v7, v8}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+    move-result-object v2
+
+    new-instance v6, Ljava/util/ArrayList;
+    const/4 v7, 0x2
+    invoke-direct {v6, v7}, Ljava/util/ArrayList;-><init>(I)V
+    if-lez p1, :chk_rem
+    new-array v7, v3, [Ljava/lang/Object;
+    invoke-static {p1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+    move-result-object v8
+    aput-object v8, v7, v5
+    invoke-virtual {v4, v7}, Ljava/lang/reflect/Constructor;->newInstance([Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v7
+    new-array v8, v3, [Ljava/lang/Object;
+    const v9, -0x5dc45
+    invoke-static {v9}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+    move-result-object v9
+    aput-object v9, v8, v5
+    invoke-virtual {v2, v7, v8}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    invoke-virtual {v6, v7}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+
+    :chk_rem
+    rsub-int/lit8 v7, p1, 0x64
+    if-lez v7, :apply_segs
+    new-array v8, v3, [Ljava/lang/Object;
+    invoke-static {v7}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+    move-result-object v7
+    aput-object v7, v8, v5
+    invoke-virtual {v4, v8}, Ljava/lang/reflect/Constructor;->newInstance([Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v7
+    new-array v8, v3, [Ljava/lang/Object;
+    const v9, 0x40ffffff
+    invoke-static {v9}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+    move-result-object v9
+    aput-object v9, v8, v5
+    invoke-virtual {v2, v7, v8}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    invoke-virtual {v6, v7}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+
+    :apply_segs
+    new-array v2, v3, [Ljava/lang/Class;
+    const-class v4, Ljava/util/List;
+    aput-object v4, v2, v5
+    const-string v4, "setProgressSegments"
+    invoke-virtual {v0, v4, v2}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+    move-result-object v2
+    new-array v4, v3, [Ljava/lang/Object;
+    aput-object v6, v4, v5
+    invoke-virtual {v2, v1, v4}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    :try_seg_end
+    .catch Ljava/lang/Throwable; {:try_seg .. :try_seg_end} :after_seg
+
+    :after_seg
+    const/4 v2, 0x1
+    const/4 v3, 0x0
+    new-array v4, v2, [Ljava/lang/Class;
+    sget-object v5, Ljava/lang/Boolean;->TYPE:Ljava/lang/Class;
+    aput-object v5, v4, v3
+    const-string v5, "setStyledByProgress"
+    invoke-virtual {v0, v5, v4}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+    move-result-object v4
+    new-array v5, v2, [Ljava/lang/Object;
+    sget-object v6, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+    aput-object v6, v5, v3
+    invoke-virtual {v4, v1, v5}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    new-array v4, v2, [Ljava/lang/Class;
+    sget-object v5, Ljava/lang/Integer;->TYPE:Ljava/lang/Class;
+    aput-object v5, v4, v3
+    const-string v5, "setProgress"
+    invoke-virtual {v0, v5, v4}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+    move-result-object v4
+    new-array v2, v2, [Ljava/lang/Object;
+    invoke-static {p1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+    move-result-object v5
+    aput-object v5, v2, v3
+    invoke-virtual {v4, v1, v2}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    check-cast v1, Landroid/app/Notification$Style;
+    invoke-virtual {p0, v1}, Landroid/app/Notification$Builder;->setStyle(Landroid/app/Notification$Style;)Landroid/app/Notification$Builder;
+    return-void
+    :try_ps_end
+    .catch Ljava/lang/Throwable; {:try_ps .. :try_ps_end} :fallback_prog
+
+    :fallback_prog
+    const/16 v0, 0x64
+    const/4 v1, 0x0
+    invoke-virtual {p0, v0, p1, v1}, Landroid/app/Notification$Builder;->setProgress(IIZ)Landroid/app/Notification$Builder;
+    :done
+    return-void
+.end method
+
+# Builds Zero-Root / Zero-Shizuku / Zero-Whitelist HyperOS 3 Android 16 Live Updates ("实时通知") Notification (ID 1002)
+# Exact 1-to-1 match with HyperLyrics-Enhanced NotificationBuilder.buildNormalNotification (ZERO miui.focus.param!)
+# .locals 8 (v0..v7) + 7 params (p0=v8..p6=v14) => 15 registers total!
+.method public static buildHyperLiveUpdateNotification(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Landroid/graphics/Bitmap;II)Landroid/app/Notification;
+    .locals 8
+    const/4 v0, 0x0
+    if-eqz p0, :ret_null
+    :try_start
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->ensureHyperFocusChannel(Landroid/content/Context;)V
+    sget v1, Landroid/os/Build$VERSION;->SDK_INT:I
+    const/16 v2, 0x1a
+    if-lt v1, v2, :old_b
+    new-instance v1, Landroid/app/Notification$Builder;
+    const-string v2, "lgmp_hyper_live_v4"
+    invoke-direct {v1, p0, v2}, Landroid/app/Notification$Builder;-><init>(Landroid/content/Context;Ljava/lang/String;)V
+    const/4 v2, 0x0
+    invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setColorized(Z)Landroid/app/Notification$Builder;
+    goto :b_ok
+    :old_b
+    new-instance v1, Landroid/app/Notification$Builder;
+    invoke-direct {v1, p0}, Landroid/app/Notification$Builder;-><init>(Landroid/content/Context;)V
+    :b_ok
+
+    if-nez p1, :t_ok
+    const-string p1, "LGMP"
+    :t_ok
+    if-nez p2, :a_ok
+    const-string p2, "LGMP"
+    :a_ok
+
+    # songInfo v2 = "Title - Artist"
+    new-instance v2, Ljava/lang/StringBuilder;
+    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-virtual {v2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v3, " - "
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v2, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v2
+
+    # activeHeadline v3 = non-empty lyric or song title
+    move-object v3, p1
+    if-eqz p3, :hl_ready
+    invoke-virtual {p3}, Ljava/lang/String;->trim()Ljava/lang/String;
+    move-result-object v4
+    invoke-virtual {v4}, Ljava/lang/String;->length()I
+    move-result v5
+    if-lez v5, :hl_ready
+    move-object v3, v4
+    :hl_ready
+
+    # bodyText v4 = next lyric line if present, else " " (clean HyperLyrics-Enhanced card layout)
+    const-string v4, " "
+    sget-object v5, Lcom/liquidglass/music/MediaSessionHelper;->lastNextLyric:Ljava/lang/String;
+    if-eqz v5, :body_ready
+    invoke-virtual {v5}, Ljava/lang/String;->trim()Ljava/lang/String;
+    move-result-object v5
+    invoke-virtual {v5}, Ljava/lang/String;->length()I
+    move-result v6
+    if-lez v6, :body_ready
+    move-object v4, v5
+    :body_ready
+
+    # Rounded 96x96 album cover SmallIcon -> left slot of HyperOS 3 Super Island pill!
+    invoke-static {p0, p4}, Lcom/liquidglass/music/VendorIslandHelper;->getOrBuildHyperLiveSmallIcon(Landroid/content/Context;Landroid/graphics/Bitmap;)Landroid/graphics/drawable/Icon;
+    move-result-object v5
+    invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setSmallIcon(Landroid/graphics/drawable/Icon;)Landroid/app/Notification$Builder;
+
+    if-nez p4, :has_large
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->getOrCreateFallbackCoverBitmap(Landroid/content/Context;)Landroid/graphics/Bitmap;
+    move-result-object p4
+    :has_large
+    invoke-virtual {v1, p4}, Landroid/app/Notification$Builder;->setLargeIcon(Landroid/graphics/Bitmap;)Landroid/app/Notification$Builder;
+
+    const/4 v5, 0x1
+    invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setOngoing(Z)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setOnlyAlertOnce(Z)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setVisibility(I)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setPriority(I)Landroid/app/Notification$Builder;
+    const/4 v5, 0x0
+    invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setAutoCancel(Z)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setShowWhen(Z)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setGroupSummary(Z)Landroid/app/Notification$Builder;
+    const-string v5, "status"
+    invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setCategory(Ljava/lang/String;)Landroid/app/Notification$Builder;
+
+    invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setSubText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v4}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
+
+    # ContentIntent -> MainActivity
+    new-instance v4, Landroid/content/Intent;
+    const-class v5, Lcom/liquidglass/music/MainActivity;
+    invoke-direct {v4, p0, v5}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
+    const/high16 v5, 0x24000000
+    invoke-virtual {v4, v5}, Landroid/content/Intent;->setFlags(I)Landroid/content/Intent;
+    const/16 v5, 0xe11
+    const/high16 v6, 0xc000000
+    invoke-static {p0, v5, v4, v6}, Landroid/app/PendingIntent;->getActivity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
+    move-result-object v4
+    invoke-virtual {v1, v4}, Landroid/app/Notification$Builder;->setContentIntent(Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
+
+    # Full-length ShortCriticalText (no 7-char slice!)
+    invoke-static {v1, v3}, Lcom/liquidglass/music/VendorIslandHelper;->applyFullShortCriticalText(Landroid/app/Notification$Builder;Ljava/lang/String;)V
+
+    # Progress percentage pct = clamp(posMs * 100 / durMs, 0, 100)
+    const/4 v4, 0x0
+    if-lez p6, :pct_ready
+    int-to-long v4, p5
+    const-wide/16 v6, 0x64
+    mul-long/2addr v4, v6
+    int-to-long v6, p6
+    div-long/2addr v4, v6
+    long-to-int v4, v4
+    if-gez v4, :chk100
+    const/4 v4, 0x0
+    :chk100
+    const/16 v5, 0x64
+    if-le v4, v5, :pct_ready
+    move v4, v5
+    :pct_ready
+    if-lez p6, :after_ps
+    invoke-static {v1, v4}, Lcom/liquidglass/music/VendorIslandHelper;->applyHyperLiveProgressStyle(Landroid/app/Notification$Builder;I)V
+    :after_ps
+
+    # Request Android 16 Promoted Ongoing (both pre-build extra, reflection API 36.1+, and post-build notif.extras!)
+    new-instance v4, Landroid/os/Bundle;
+    invoke-direct {v4}, Landroid/os/Bundle;-><init>()V
+    const-string v5, "android.requestPromotedOngoing"
+    const/4 v6, 0x1
+    invoke-virtual {v4, v5, v6}, Landroid/os/Bundle;->putBoolean(Ljava/lang/String;Z)V
+    invoke-virtual {v1, v4}, Landroid/app/Notification$Builder;->addExtras(Landroid/os/Bundle;)Landroid/app/Notification$Builder;
+
+    :try_refl_p
+    invoke-virtual {v1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+    move-result-object v4
+    new-array v5, v6, [Ljava/lang/Class;
+    const/4 v7, 0x0
+    sget-object v2, Ljava/lang/Boolean;->TYPE:Ljava/lang/Class;
+    aput-object v2, v5, v7
+    const-string v2, "setRequestPromotedOngoing"
+    invoke-virtual {v4, v2, v5}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+    move-result-object v2
+    new-array v4, v6, [Ljava/lang/Object;
+    sget-object v5, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+    aput-object v5, v4, v7
+    invoke-virtual {v2, v1, v4}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    :try_refl_p_end
+    .catch Ljava/lang/Throwable; {:try_refl_p .. :try_refl_p_end} :build_now
+
+    :build_now
+    invoke-virtual {v1}, Landroid/app/Notification$Builder;->build()Landroid/app/Notification;
+    move-result-object v1
+    iget-object v2, v1, Landroid/app/Notification;->extras:Landroid/os/Bundle;
+    if-eqz v2, :ret_notif
+    const-string v4, "android.requestPromotedOngoing"
+    const/4 v5, 0x1
+    invoke-virtual {v2, v4, v5}, Landroid/os/Bundle;->putBoolean(Ljava/lang/String;Z)V
+    const-string v4, "android.shortCriticalText"
+    invoke-virtual {v2, v4, v3}, Landroid/os/Bundle;->putString(Ljava/lang/String;Ljava/lang/String;)V
+    :ret_notif
+    return-object v1
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_err
+    :catch_err
+    move-exception v1
+    :ret_null
+    return-object v0
+.end method
+
 # Applies pure Xiaomi Focus V3 / V2 Super Island extras (NO ProgressStyle!) onto builder
+# Exact match with HyperLyrics-Enhanced FocusNotificationBuilder (mFocusNotification=true, baseInfo type=2, picInfo type=2 miui.focus.pic_album, multiProgressInfo, reopen="reopen")
 # .locals 11 (v0..v10) + 4 params (p0=v11..p3=v14) => 15 registers total!
 .method public static applyHyperOsSuperIsland(Landroid/content/Context;Landroid/app/Notification$Builder;II)V
     .locals 11
@@ -856,22 +1392,22 @@
     const/4 v4, 0x1
     aget-object v4, v5, v4
 
-    # 1. miui.focus.pics Bundle -> v6
+    # 1. miui.focus.pics Bundle -> v6 (uses standard miui.focus.pic_album + miui.focus.pic_cover + miui.focus.pic_ticker)
     sget-object v5, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
     invoke-static {p0, v5}, Lcom/liquidglass/music/VendorIslandHelper;->getOrBuildScaledCoverIcon(Landroid/content/Context;Landroid/graphics/Bitmap;)Landroid/graphics/drawable/Icon;
     move-result-object v5
     new-instance v6, Landroid/os/Bundle;
     invoke-direct {v6}, Landroid/os/Bundle;-><init>()V
     if-eqz v5, :pics_ready
-    const-string v7, "miui.focus.pic_cover"
+    const-string v7, "miui.focus.pic_album"
     invoke-virtual {v6, v7, v5}, Landroid/os/Bundle;->putParcelable(Ljava/lang/String;Landroid/os/Parcelable;)V
-    const-string v7, "miui.focus.pic_ticker"
+    const-string v7, "miui.focus.pic_cover"
     invoke-virtual {v6, v7, v5}, Landroid/os/Bundle;->putParcelable(Ljava/lang/String;Landroid/os/Parcelable;)V
     sget-object v7, Lcom/liquidglass/music/VendorIslandHelper;->cachedSmallIslandIcon:Landroid/graphics/drawable/Icon;
     if-nez v7, :has_small_ic
     move-object v7, v5
     :has_small_ic
-    const-string v10, "miui.land.pic_island"
+    const-string v10, "miui.focus.pic_ticker"
     invoke-virtual {v6, v10, v7}, Landroid/os/Bundle;->putParcelable(Ljava/lang/String;Landroid/os/Parcelable;)V
     :pics_ready
 
@@ -891,24 +1427,23 @@
     const-string v9, "miui.focus.action_toggle"
     invoke-virtual {v7, v9, v8}, Landroid/os/Bundle;->putParcelable(Ljava/lang/String;Landroid/os/Parcelable;)V
 
-    # 3. ParamV2 JSON -> v8
+    # 3. ParamV2 JSON -> v8 (aligned with HyperLyrics-Enhanced FocusNotificationBuilder)
     new-instance v8, Lorg/json/JSONObject;
     invoke-direct {v8}, Lorg/json/JSONObject;-><init>()V
-    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->getHyperFocusProtocol(Landroid/content/Context;)I
-    move-result v9
-    const-string v10, "protocol"
-    invoke-virtual {v8, v10, v9}, Lorg/json/JSONObject;->put(Ljava/lang/String;I)Lorg/json/JSONObject;
     const-string v9, "business"
     const-string v10, "lyric_display"
     invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v9, "islandFirstFloat"
+    const/4 v10, 0x0
+    invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v9, "enableFloat"
+    invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
     const-string v9, "updatable"
     const/4 v10, 0x1
     invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
-    const-string v9, "enableFloat"
-    const/4 v10, 0x0
-    invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
-    const-string v9, "islandFirstFloat"
-    invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v9, "reopen"
+    const-string v10, "reopen"
+    invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
     const-string v9, "isShowNotification"
     const/4 v10, 0x1
     invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
@@ -917,33 +1452,46 @@
     const-string v9, "tickerPic"
     const-string v10, "miui.focus.pic_ticker"
     invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-    const/16 v9, 0x14
+    const/16 v9, 0x18
     invoke-static {v2, v9}, Lcom/liquidglass/music/VendorIslandHelper;->takeByVisualWeight(Ljava/lang/String;I)Ljava/lang/String;
     move-result-object v9
     const-string v10, "aodTitle"
     invoke-virtual {v8, v10, v9}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v9, "aodPic"
+    const-string v10, "miui.focus.pic_album"
+    invoke-virtual {v8, v9, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    # chatInfo (FIXED: SerialName is "picProfile" + "appIconPkg"!)
+    # baseInfo (type=2, title=fullLyric, content=songMeta) + picInfo (type=2, pic=miui.focus.pic_album, picDark=miui.focus.pic_album)
     new-instance v9, Lorg/json/JSONObject;
     invoke-direct {v9}, Lorg/json/JSONObject;-><init>()V
     const-string v10, "type"
-    const/4 v5, 0x1
+    const/4 v5, 0x2
     invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;I)Lorg/json/JSONObject;
     const-string v10, "title"
     invoke-virtual {v9, v10, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
     const-string v10, "content"
     invoke-virtual {v9, v10, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-    const-string v10, "picProfile"
-    const-string v5, "miui.focus.pic_cover"
-    invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-    invoke-virtual {p0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
-    move-result-object v5
-    const-string v10, "appIconPkg"
-    invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-    const-string v10, "chatInfo"
+    const-string v10, "baseInfo"
     invoke-virtual {v8, v10, v9}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    # progressInfo (#FFFA233B -> #FFFF375F)
+    new-instance v9, Lorg/json/JSONObject;
+    invoke-direct {v9}, Lorg/json/JSONObject;-><init>()V
+    const-string v10, "type"
+    const/4 v5, 0x2
+    invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;I)Lorg/json/JSONObject;
+    const-string v10, "pic"
+    const-string v5, "miui.focus.pic_album"
+    invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v10, "picDark"
+    invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v10, "picInfo"
+    invoke-virtual {v8, v10, v9}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    # OS2 uses progressInfo; OS3 uses multiProgressInfo
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->getHyperFocusProtocol(Landroid/content/Context;)I
+    move-result v9
+    const/4 v10, 0x2
+    if-ne v9, v10, :os3_multi_prog
     new-instance v9, Lorg/json/JSONObject;
     invoke-direct {v9}, Lorg/json/JSONObject;-><init>()V
     const-string v10, "progress"
@@ -956,15 +1504,30 @@
     invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
     const-string v10, "progressInfo"
     invoke-virtual {v8, v10, v9}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    goto :after_focus_prog
 
-    # bigIslandArea (left cover + left split lyric + right split/upcoming lyric)
+    :os3_multi_prog
+    new-instance v9, Lorg/json/JSONObject;
+    invoke-direct {v9}, Lorg/json/JSONObject;-><init>()V
+    const-string v10, "title"
+    invoke-virtual {v9, v10, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v10, "progress"
+    invoke-virtual {v9, v10, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;I)Lorg/json/JSONObject;
+    const-string v10, "color"
+    const-string v5, "#FFFA233B"
+    invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v10, "multiProgressInfo"
+    invoke-virtual {v8, v10, v9}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    :after_focus_prog
+
+    # bigIslandArea (left rounded album cover + left split lyric + right split/upcoming lyric)
     new-instance v9, Lorg/json/JSONObject;
     invoke-direct {v9}, Lorg/json/JSONObject;-><init>()V
     const-string v10, "type"
     const/4 v5, 0x1
     invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;I)Lorg/json/JSONObject;
     const-string v10, "pic"
-    const-string v5, "miui.focus.pic_cover"
+    const-string v5, "miui.focus.pic_album"
     invoke-virtual {v9, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     new-instance v5, Lorg/json/JSONObject;
@@ -973,8 +1536,6 @@
     invoke-virtual {v5, v10, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
     const-string v10, "showHighlightColor"
     const/4 v3, 0x0
-    invoke-virtual {v5, v10, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
-    const-string v10, "narrowFont"
     invoke-virtual {v5, v10, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
 
     new-instance v3, Lorg/json/JSONObject;
@@ -994,8 +1555,9 @@
     const-string v10, "showHighlightColor"
     const/4 v1, 0x0
     invoke-virtual {v5, v10, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
-    const-string v10, "narrowFont"
-    invoke-virtual {v5, v10, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+
+    # Also apply right text as ShortCriticalText!
+    invoke-static {p1, v4}, Lcom/liquidglass/music/VendorIslandHelper;->applyFullShortCriticalText(Landroid/app/Notification$Builder;Ljava/lang/String;)V
 
     new-instance v4, Lorg/json/JSONObject;
     invoke-direct {v4}, Lorg/json/JSONObject;-><init>()V
@@ -1004,14 +1566,14 @@
     const-string v10, "textInfo"
     invoke-virtual {v4, v10, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    # smallIslandArea (88x88 miui.land.pic_island + #FFFA233B circular progress)
+    # smallIslandArea (miui.focus.pic_album + #FFFA233B CCW circular progress)
     new-instance v3, Lorg/json/JSONObject;
     invoke-direct {v3}, Lorg/json/JSONObject;-><init>()V
     const-string v10, "type"
     const/4 v1, 0x1
     invoke-virtual {v3, v10, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;I)Lorg/json/JSONObject;
     const-string v10, "pic"
-    const-string v1, "miui.land.pic_island"
+    const-string v1, "miui.focus.pic_album"
     invoke-virtual {v3, v10, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     new-instance v5, Lorg/json/JSONObject;
@@ -1021,9 +1583,9 @@
     const-string v10, "colorReach"
     const-string v1, "#FFFA233B"
     invoke-virtual {v5, v10, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-    const-string v10, "colorUnReach"
-    const-string v1, "#333333"
-    invoke-virtual {v5, v10, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v10, "isCCW"
+    const/4 v1, 0x1
+    invoke-virtual {v5, v10, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
 
     new-instance v1, Lorg/json/JSONObject;
     invoke-direct {v1}, Lorg/json/JSONObject;-><init>()V
@@ -1061,6 +1623,9 @@
 
     new-instance v4, Landroid/os/Bundle;
     invoke-direct {v4}, Landroid/os/Bundle;-><init>()V
+    const-string v5, "mFocusNotification"
+    const/4 v1, 0x1
+    invoke-virtual {v4, v5, v1}, Landroid/os/Bundle;->putBoolean(Ljava/lang/String;Z)V
     const-string v5, "miui.focus.param"
     invoke-virtual {v3}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
     move-result-object v3
@@ -1081,7 +1646,7 @@
     return-void
 .end method
 
-# Builds standalone Focus V3 Notification (NO ProgressStyle!) for HyperIslandLyricService
+# Builds standalone Focus V3 Notification (NO ProgressStyle!) for HyperIslandLyricService (ID 1003)
 .method public static buildHyperFocusNotification(Landroid/content/Context;II)Landroid/app/Notification;
     .locals 7
     const/4 v0, 0x0
@@ -1094,6 +1659,8 @@
     new-instance v1, Landroid/app/Notification$Builder;
     const-string v2, "lgmp_hyper_focus_v2"
     invoke-direct {v1, p0, v2}, Landroid/app/Notification$Builder;-><init>(Landroid/content/Context;Ljava/lang/String;)V
+    const/4 v2, 0x0
+    invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setColorized(Z)Landroid/app/Notification$Builder;
     goto :b_ok
     :old_b
     new-instance v1, Landroid/app/Notification$Builder;
@@ -1137,20 +1704,19 @@
     :has_cov
     invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setLargeIcon(Landroid/graphics/Bitmap;)Landroid/app/Notification$Builder;
     invoke-virtual {v1, v5}, Landroid/app/Notification$Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
-    invoke-virtual {v1, v4}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
-    invoke-virtual {p0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
-    move-result-object v3
-    invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setSubText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v4}, Landroid/app/Notification$Builder;->setSubText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
+    const-string v3, " "
+    invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 
     const/4 v3, 0x1
     invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setOngoing(Z)Landroid/app/Notification$Builder;
     invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setOnlyAlertOnce(Z)Landroid/app/Notification$Builder;
-    invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setLocalOnly(Z)Landroid/app/Notification$Builder;
     invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setVisibility(I)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setPriority(I)Landroid/app/Notification$Builder;
     const/4 v3, 0x0
     invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setAutoCancel(Z)Landroid/app/Notification$Builder;
     invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setShowWhen(Z)Landroid/app/Notification$Builder;
-    const-string v3, "transport"
+    const-string v3, "status"
     invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setCategory(Ljava/lang/String;)Landroid/app/Notification$Builder;
 
     new-instance v3, Landroid/content/Intent;
@@ -1168,11 +1734,97 @@
     invoke-static {p0, v1, p1, p2}, Lcom/liquidglass/music/VendorIslandHelper;->applyHyperOsSuperIsland(Landroid/content/Context;Landroid/app/Notification$Builder;II)V
     invoke-virtual {v1}, Landroid/app/Notification$Builder;->build()Landroid/app/Notification;
     move-result-object v0
+    if-eqz v0, :ret_null
+    iget-object v2, v0, Landroid/app/Notification;->extras:Landroid/os/Bundle;
+    if-eqz v2, :ret_ok
+    const-string v3, "mFocusNotification"
+    const/4 v4, 0x1
+    invoke-virtual {v2, v3, v4}, Landroid/os/Bundle;->putBoolean(Ljava/lang/String;Z)V
+    :ret_ok
     return-object v0
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_err
     :catch_err
     move-exception v1
     :ret_null
+    return-object v0
+.end method
+
+# Returns real-time JSON diagnostic snapshot for on-device inspection
+.method public static getIslandDiagJson(Landroid/content/Context;)Ljava/lang/String;
+    .locals 4
+    :try_start
+    new-instance v0, Lorg/json/JSONObject;
+    invoke-direct {v0}, Lorg/json/JSONObject;-><init>()V
+    const-string v1, "rom"
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->getRomFamilyCode()Ljava/lang/String;
+    move-result-object v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v1, "sdk"
+    sget v2, Landroid/os/Build$VERSION;->SDK_INT:I
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;I)Lorg/json/JSONObject;
+    const-string v1, "miOs"
+    const-string v2, "ro.mi.os.version.name"
+    invoke-static {v2}, Lcom/liquidglass/music/VendorIslandHelper;->getSystemProp(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v1, "islandProp"
+    const-string v2, "persist.sys.feature.island"
+    invoke-static {v2}, Lcom/liquidglass/music/VendorIslandHelper;->getSystemProp(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    const-string v1, "focusProto"
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->getHyperFocusProtocol(Landroid/content/Context;)I
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;I)Lorg/json/JSONObject;
+    const-string v1, "notifsEnabled"
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->areNotificationsEnabledSafe(Landroid/content/Context;)Z
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v1, "canPostPromoted"
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->canPostPromotedOngoing(Landroid/content/Context;)Z
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v1, "canShowFocus"
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->hasHyperFocusPermission(Landroid/content/Context;)Z
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v1, "useFocusV3"
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->shouldUseHyperFocusV3(Landroid/content/Context;)Z
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v1, "shizukuRunning"
+    invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->isRunning()Z
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v1, "shizukuGranted"
+    invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->checkSelfPermission()Z
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v1, "lastPromotable"
+    sget-boolean v2, Lcom/liquidglass/music/LiveIslandHelper;->lastPromotable:Z
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v1, "active1001"
+    const/16 v2, 0x3e9
+    invoke-static {p0, v2}, Lcom/liquidglass/music/VendorIslandHelper;->isNotificationActive(Landroid/content/Context;I)Z
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v1, "active1002"
+    const/16 v2, 0x3ea
+    invoke-static {p0, v2}, Lcom/liquidglass/music/VendorIslandHelper;->isNotificationActive(Landroid/content/Context;I)Z
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    const-string v1, "active1003"
+    const/16 v2, 0x3eb
+    invoke-static {p0, v2}, Lcom/liquidglass/music/VendorIslandHelper;->isNotificationActive(Landroid/content/Context;I)Z
+    move-result v2
+    invoke-virtual {v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    invoke-virtual {v0}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :ret_err
+    :ret_err
+    const-string v0, "{}"
     return-object v0
 .end method
