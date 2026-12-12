@@ -3,20 +3,27 @@
 .implements Ljava/lang/Runnable;
 
 .field private static final CACHE:Landroid/util/LruCache;
+.field private static final IN_FLIGHT:Ljava/util/Set;
 .field private static final POOL:Ljava/util/concurrent/Executor;
 .field private final coverUrl:Ljava/lang/String;
 
 .method static constructor <clinit>()V
     .locals 2
-    const/4 v0, 0x2
+    const/4 v0, 0x3
     invoke-static {v0}, Ljava/util/concurrent/Executors;->newFixedThreadPool(I)Ljava/util/concurrent/ExecutorService;
     move-result-object v0
     sput-object v0, Lcom/liquidglass/music/CoverFetchTask;->POOL:Ljava/util/concurrent/Executor;
 
     new-instance v0, Landroid/util/LruCache;
-    const/16 v1, 0x10
+    const/16 v1, 0x30
     invoke-direct {v0, v1}, Landroid/util/LruCache;-><init>(I)V
     sput-object v0, Lcom/liquidglass/music/CoverFetchTask;->CACHE:Landroid/util/LruCache;
+
+    new-instance v0, Ljava/util/HashSet;
+    invoke-direct {v0}, Ljava/util/HashSet;-><init>()V
+    invoke-static {v0}, Ljava/util/Collections;->synchronizedSet(Ljava/util/Set;)Ljava/util/Set;
+    move-result-object v0
+    sput-object v0, Lcom/liquidglass/music/CoverFetchTask;->IN_FLIGHT:Ljava/util/Set;
     return-void
 .end method
 
@@ -47,9 +54,40 @@
     return-object v0
 .end method
 
+.method public static prefetch(Ljava/lang/String;)V
+    .locals 2
+    if-eqz p0, :done
+    invoke-virtual {p0}, Ljava/lang/String;->length()I
+    move-result v0
+    if-lez v0, :done
+    invoke-static {p0}, Lcom/liquidglass/music/CoverFetchTask;->getCached(Ljava/lang/String;)Landroid/graphics/Bitmap;
+    move-result-object v0
+    if-nez v0, :done
+    const-string v0, "http"
+    invoke-virtual {p0, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+    move-result v0
+    if-nez v0, :do_sub
+    const-string v0, "data:image/"
+    invoke-virtual {p0, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+    move-result v0
+    if-eqz v0, :done
+    :do_sub
+    invoke-static {p0}, Lcom/liquidglass/music/CoverFetchTask;->submit(Ljava/lang/String;)V
+    :done
+    return-void
+.end method
+
 .method public static submit(Ljava/lang/String;)V
     .locals 2
     if-eqz p0, :done
+    :try_dedup
+    sget-object v0, Lcom/liquidglass/music/CoverFetchTask;->IN_FLIGHT:Ljava/util/Set;
+    invoke-interface {v0, p0}, Ljava/util/Set;->add(Ljava/lang/Object;)Z
+    move-result v0
+    if-eqz v0, :done
+    :try_dedup_end
+    .catch Ljava/lang/Throwable; {:try_dedup .. :try_dedup_end} :after_dedup
+    :after_dedup
     new-instance v0, Lcom/liquidglass/music/CoverFetchTask;
     invoke-direct {v0, p0}, Lcom/liquidglass/music/CoverFetchTask;-><init>(Ljava/lang/String;)V
     :try_start
@@ -69,11 +107,11 @@
 
 .method public run()V
     .locals 6
-    :try_start
     iget-object v0, p0, Lcom/liquidglass/music/CoverFetchTask;->coverUrl:Ljava/lang/String;
     if-nez v0, :has_url
     return-void
     :has_url
+    :try_start
     invoke-static {v0}, Lcom/liquidglass/music/CoverFetchTask;->getCached(Ljava/lang/String;)Landroid/graphics/Bitmap;
     move-result-object v5
     if-eqz v5, :decode_fresh
@@ -141,13 +179,21 @@
     invoke-virtual {v0, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v3
     if-eqz v3, :done
+    sget-object v3, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
+    if-eq v5, v3, :done
     sput-object v5, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->postRefreshOnMainLooper()V
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_all
-    :done
-    return-void
+    goto :done
     :catch_all
-    move-exception v0
+    move-exception v1
+    :done
+    :try_rm
+    sget-object v1, Lcom/liquidglass/music/CoverFetchTask;->IN_FLIGHT:Ljava/util/Set;
+    invoke-interface {v1, v0}, Ljava/util/Set;->remove(Ljava/lang/Object;)Z
+    :try_rm_end
+    .catch Ljava/lang/Throwable; {:try_rm .. :try_rm_end} :ret_end
+    :ret_end
     return-void
 .end method

@@ -8881,7 +8881,14 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         _lastNativeLyricSent = "";
         if (typeof _resetSmoothYrcClock === "function") _resetSmoothYrcClock(0);
         // Pre-arm native pendingTrackSwitch=true BEFORE updateFavIcon so track switch coalesces into 1 atomic MediaSession update!
+        if (typeof hydrateTrackLyricsFromOfflineIfCached === "function" && !track._lyricsResolved) {
+          hydrateTrackLyricsFromOfflineIfCached(track);
+        }
         try {
+          const preCover = (typeof getCanonicalNativeCoverUrl === "function") ? getCanonicalNativeCoverUrl(track) : "";
+          if (preCover && window.AndroidBridge && typeof window.AndroidBridge.prefetchMediaCover === "function") {
+            window.AndroidBridge.prefetchMediaCover(preCover);
+          }
           if (window.AndroidBridge && typeof window.AndroidBridge.setMediaTrackInfo === "function") {
             const nextMid = String(track.ncmId || track.id || track.title || "lg_0");
             const preLrc = (typeof buildWholeLrcForNativeIsland === "function") ? buildWholeLrcForNativeIsland(track) : "";
@@ -9210,6 +9217,7 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         _wasNativeActivelyPlaying = false;
         _pendingReclaimOnPlaying = false;
         _internalAudioSwitchUntil = Date.now() + 90;
+        if (typeof _cancelEarlyNeighborPrefetch === "function") _cancelEarlyNeighborPrefetch();
         if (typeof _stopPlaybackWatchdog === "function") _stopPlaybackWatchdog();
         if (typeof _clearNextLyricBoundaryTimer === "function") _clearNextLyricBoundaryTimer();
         if (typeof _stopYrcWordSweep === "function") _stopYrcWordSweep();
@@ -9328,6 +9336,15 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
             merged.push({ cs: cur.cs, txt: cur.txt });
           }
         }
+        // Zero-Cold-Start Opening Anchor: ensure WholeLyricManager has an active [00:00.00] line from t=0.000s
+        // so expanded Atomic Island enters LYRIC_MODE immediately instead of waiting 1-2s in Static Artist Mode!
+        if (merged.length > 0 && merged[0].cs > 0) {
+          if (merged[0].cs <= 90) {
+            merged[0].cs = 0;
+          } else {
+            merged.unshift({ cs: 0, txt: "♪ " + merged[0].txt });
+          }
+        }
         const out = merged.map((it) => {
           const mm = String(Math.floor(it.cs / 6000)).padStart(2, "0");
           const ss = String(Math.floor((it.cs % 6000) / 100)).padStart(2, "0");
@@ -9340,12 +9357,8 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         return built;
       }
 
-      function syncNativeMediaSession() {
-        const track = getActiveTrack();
-        if (!track) return;
-        const title = String(track.title || "LGMP");
-        const artist = String(track.artist || "LGMP");
-        const album = String(track.album || title);
+      function getCanonicalNativeCoverUrl(track) {
+        if (!track) return "";
         const offlineMeta = (typeof offlineTrackMetaMap !== "undefined" && offlineTrackMetaMap) ? offlineTrackMetaMap.get(getTrackIdentityKey(track)) : null;
         const netOff = (typeof getDetectedNetworkType === "function" && getDetectedNetworkType() === "none");
         let coverUrl = String(
@@ -9358,6 +9371,58 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         );
         if (coverUrl.startsWith("http://")) coverUrl = "https://" + coverUrl.slice(7);
         if (coverUrl.startsWith("https://") && !coverUrl.includes("?")) coverUrl += "?param=300y300";
+        return coverUrl;
+      }
+
+      function warmNativeCoverAndLyricsForTrack(cand, alsoWarmStreamUrl) {
+        if (!cand) return;
+        try {
+          const cUrl = getCanonicalNativeCoverUrl(cand);
+          if (cUrl && window.AndroidBridge && typeof window.AndroidBridge.prefetchMediaCover === "function") {
+            window.AndroidBridge.prefetchMediaCover(cUrl);
+          }
+        } catch (_) {}
+        if (!cand.isLocal) {
+          if (typeof hydrateTrackLyricsFromOfflineIfCached === "function" && !cand._lyricsResolved) {
+            hydrateTrackLyricsFromOfflineIfCached(cand);
+          }
+          if (cand._lyricsResolved) {
+            buildWholeLrcForNativeIsland(cand);
+          } else if (hasNeteaseTransport() && typeof fetchTrackLyricsLive === "function") {
+            fetchTrackLyricsLive(cand, (ok) => {
+              if (ok) buildWholeLrcForNativeIsland(cand);
+            });
+          }
+          if (alsoWarmStreamUrl && cand.ncmId && hasNeteaseTransport()) {
+            const isOffCached = typeof isTrackOfflineCached === "function" && isTrackOfflineCached(cand);
+            const hasFreshUrl = Boolean(cand.streamUrl && cand.streamUrlTs && (Date.now() - cand.streamUrlTs) < 480000);
+            if (!isOffCached && !hasFreshUrl && !cand._streamPrefetching) {
+              cand._streamPrefetching = true;
+              const effBr = typeof getEffectiveStreamBitrate === "function" ? getEffectiveStreamBitrate() : state.ncmBitrate;
+              callNeteaseApi("/api/song/enhance/player/url", `ids=%5B${cand.ncmId}%5D&br=${effBr}`, (res) => {
+                cand._streamPrefetching = false;
+                const item = res && res.data && res.data[0];
+                if (item && item.url && !(state.autoSkipTrialClips && item.freeTrialInfo)) {
+                  const freshUrl = item.url.replace(/^http:/, "https:");
+                  cand.streamUrl = freshUrl;
+                  cand.streamUrlTs = Date.now();
+                  _warmAudioCdnPreconnect(freshUrl);
+                }
+              });
+            } else if (hasFreshUrl) {
+              _warmAudioCdnPreconnect(cand.streamUrl);
+            }
+          }
+        }
+      }
+
+      function syncNativeMediaSession() {
+        const track = getActiveTrack();
+        if (!track) return;
+        const title = String(track.title || "LGMP");
+        const artist = String(track.artist || "LGMP");
+        const album = String(track.album || title);
+        const coverUrl = getCanonicalNativeCoverUrl(track);
         const hasLiveHtmlClock = Boolean(
           htmlAudio.src && !htmlAudio.paused && isFinite(htmlAudio.currentTime)
           && !(htmlAudio._pendingResumeAt > 0 && htmlAudio.currentTime < 1.0)
@@ -9399,9 +9464,32 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
                 || (hasLiveHtmlClock && !_isAudioBuffering && _trackPlayingStarted && readyVal >= 2)
               )
             );
-            if (_lastNativeClockAdvancingSent !== isAudioClockAdvancing && typeof window.AndroidBridge.setMediaClockAdvancing === "function") {
+            const curPlaying = Boolean(state.isPlaying);
+            const coverSig = coverUrl.length > 240 ? (coverUrl.slice(0, 64) + "#" + coverUrl.length) : coverUrl;
+            const bridgeSig = `${title}
+${sessionArtist}
+${sessionAlbum}
+${coverSig}
+${curPlaying}
+${durMs}
+${state.playbackRate || 1}`;
+            const nowWall = Date.now();
+            const bridgeSigWithId = `${trackMediaId}|${bridgeSig}`;
+            const wallElapsedMs = Math.max(0, nowWall - _lastNativeBridgeSentAt);
+            const expectedPosMs = _lastNativeBridgePosMs + wallElapsedMs * _lastNativeEffectiveSpeed;
+            const posSeekDelta = Math.abs(posMs - expectedPosMs);
+            const posDriftNeedSync = (wallElapsedMs >= 200 && posSeekDelta > 85) || posSeekDelta > 1200;
+            const nextEffSpeed = (curPlaying && isAudioClockAdvancing) ? curRate : 0;
+            const needFullSessionUpdate = Boolean(
+              _forceNextNativePosSync || bridgeSigWithId !== _lastNativeBridgeSig || posDriftNeedSync || nextEffSpeed !== _lastNativeEffectiveSpeed
+            );
+            if (_lastNativeClockAdvancingSent !== isAudioClockAdvancing) {
               _lastNativeClockAdvancingSent = isAudioClockAdvancing;
-              window.AndroidBridge.setMediaClockAdvancing(isAudioClockAdvancing);
+              if (needFullSessionUpdate && typeof window.AndroidBridge.setMediaClockAdvancingQuiet === "function") {
+                window.AndroidBridge.setMediaClockAdvancingQuiet(isAudioClockAdvancing);
+              } else if (typeof window.AndroidBridge.setMediaClockAdvancing === "function") {
+                window.AndroidBridge.setMediaClockAdvancing(isAudioClockAdvancing);
+              }
             }
             const isRealFav = isTrackLiked(track);
             if (isRealFav && !track.fav) {
@@ -9420,23 +9508,7 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
               _lastNativeLyricSent = nextNativeLrc;
               window.AndroidBridge.updateMediaLyric(nextNativeLrc);
             }
-            const curPlaying = Boolean(state.isPlaying);
-            const coverSig = coverUrl.length > 240 ? (coverUrl.slice(0, 64) + "#" + coverUrl.length) : coverUrl;
-            const bridgeSig = `${title}
-${sessionArtist}
-${sessionAlbum}
-${coverSig}
-${curPlaying}
-${durMs}
-${state.playbackRate || 1}`;
-            const nowWall = Date.now();
-            const bridgeSigWithId = `${trackMediaId}|${bridgeSig}`;
-            const wallElapsedMs = Math.max(0, nowWall - _lastNativeBridgeSentAt);
-            const expectedPosMs = _lastNativeBridgePosMs + wallElapsedMs * _lastNativeEffectiveSpeed;
-            const posSeekDelta = Math.abs(posMs - expectedPosMs);
-            const posDriftNeedSync = (wallElapsedMs >= 200 && posSeekDelta > 85) || posSeekDelta > 1200;
-            const nextEffSpeed = (curPlaying && isAudioClockAdvancing) ? curRate : 0;
-            if (_forceNextNativePosSync || bridgeSigWithId !== _lastNativeBridgeSig || posDriftNeedSync || nextEffSpeed !== _lastNativeEffectiveSpeed) {
+            if (needFullSessionUpdate) {
               _forceNextNativePosSync = false;
               _lastNativeBridgeSig = bridgeSigWithId;
               _lastNativeBridgePosMs = posMs;
@@ -9738,43 +9810,98 @@ ${state.playbackRate || 1}`;
         return tracks[nextIdx] || null;
       }
 
-      function maybePrefetchUpcomingTrack() {
-        if (!state.isPlaying || !hasNeteaseTransport()) return false;
-        const dur = Number(state.duration || 0);
-        const cur = Number(state.currentTime || 0);
-        if (!(dur > 20 && (dur - cur <= 18 || cur / dur >= 0.78))) return false;
+      let _earlyNeighborPrefetchTimer = null;
+      function _cancelEarlyNeighborPrefetch() {
+        if (_earlyNeighborPrefetchTimer) {
+          clearTimeout(_earlyNeighborPrefetchTimer);
+          _earlyNeighborPrefetchTimer = null;
+        }
+      }
+
+      function prefetchAdjacentTracksNow(allowWhenPaused, forceEvenIfActiveUnresolved) {
+        if (!allowWhenPaused && !state.isPlaying) return false;
+        if (!tracks.length) return false;
         const active = getActiveTrack();
+        if (!allowWhenPaused && !forceEvenIfActiveUnresolved && active && !active.isLocal && !active._lyricsResolved && hasNeteaseTransport()) return false;
         const activeKey = getTrackIdentityKey(active);
-        if (!activeKey || _lastPrefetchedSourceKey === activeKey) return false;
-        _lastPrefetchedSourceKey = activeKey;
 
-        const nextTrack = _pickUpcomingPrefetchCandidate();
-        if (!nextTrack || nextTrack.isLocal) return false;
-        if (typeof isTrackOfflineCached === "function" && isTrackOfflineCached(nextTrack)) return false;
-
-        // 1. Pre-fetch bilingual / YRC / Romaji lyrics for 0ms lyric render on switch
-        if (!nextTrack._lyricsResolved && typeof fetchTrackLyricsLive === "function") {
-          fetchTrackLyricsLive(nextTrack);
+        const cands = [];
+        const addCand = (t) => {
+          if (t && t !== active && !cands.includes(t)) cands.push(t);
+        };
+        const immediateNext = tracks[state.currentIndex + 1];
+        if (immediateNext && immediateNext._playNextQueued) addCand(immediateNext);
+        if (!state.roamingMode && state.playMode !== 1 && state.playMode !== 2 && tracks.length > 1) {
+          addCand(tracks[(state.currentIndex + 1) % tracks.length]);
         }
-
-        // 2. Pre-resolve streamUrl & preconnect CDN TLS socket
-        const hasFreshUrl = Boolean(nextTrack.streamUrl && nextTrack.streamUrlTs && (Date.now() - nextTrack.streamUrlTs) < 480000);
-        if (!hasFreshUrl && nextTrack.ncmId) {
-          const effBr = typeof getEffectiveStreamBitrate === "function" ? getEffectiveStreamBitrate() : state.ncmBitrate;
-          callNeteaseApi("/api/song/enhance/player/url", `ids=%5B${nextTrack.ncmId}%5D&br=${effBr}`, (res) => {
-            const item = res && res.data && res.data[0];
-            if (item && item.url && !(state.autoSkipTrialClips && item.freeTrialInfo)) {
-              const freshUrl = item.url.replace(/^http:/, "https:");
-              nextTrack.streamUrl = freshUrl;
-              nextTrack.streamUrlTs = Date.now();
-              _warmAudioCdnPreconnect(freshUrl);
-            }
-          });
-        } else if (hasFreshUrl) {
-          _warmAudioCdnPreconnect(nextTrack.streamUrl);
+        if (state.roamingMode && typeof roamQueue !== "undefined" && Array.isArray(roamQueue) && roamQueue.length) {
+          addCand(roamQueue[0]);
         }
+        if (!state.roamingMode && state.playMode !== 1 && tracks.length > 1) {
+          addCand(tracks[(state.currentIndex - 1 + tracks.length) % tracks.length]);
+        }
+        if (!state.roamingMode && state.playMode !== 1 && state.playMode !== 2 && tracks.length > 2) {
+          addCand(tracks[(state.currentIndex + 2) % tracks.length]);
+        }
+        if (!cands.length) return false;
+        const primaryNextKey = getTrackIdentityKey(cands[0]);
+        const pairSig = `${activeKey}->${primaryNextKey}`;
+        if (!allowWhenPaused && pairSig === _lastPrefetchedSourceKey) return false;
+        if (!allowWhenPaused) _lastPrefetchedSourceKey = pairSig;
+
+        cands.forEach((cand, idx) => {
+          warmNativeCoverAndLyricsForTrack(cand, idx === 0);
+        });
         return true;
       }
+
+      function scheduleEarlyNeighborPrefetch(delayMs) {
+        _cancelEarlyNeighborPrefetch();
+        _earlyNeighborPrefetchTimer = setTimeout(() => {
+          _earlyNeighborPrefetchTimer = null;
+          if (state.isPlaying && Number(state.currentTime || 0) >= 1.2) {
+            prefetchAdjacentTracksNow(false);
+          }
+        }, typeof delayMs === "number" ? delayMs : 1200);
+      }
+
+      function maybePrefetchUpcomingTrack() {
+        if (!state.isPlaying) return false;
+        const cur = Number(state.currentTime || 0);
+        const dur = Number(state.duration || 0);
+        const isNearEnd = dur > 20 && (dur - cur <= 18 || cur / dur >= 0.78);
+        if (isNearEnd || cur >= 1.2) {
+          return prefetchAdjacentTracksNow(false, isNearEnd);
+        }
+        return false;
+      }
+
+      // Passive touch/pointer intent pre-warmer: starts cover + lyric fetch ~100ms before 'click' fires!
+      document.addEventListener("pointerdown", (ev) => {
+        try {
+          const tgt = ev && ev.target && typeof ev.target.closest === "function" ? ev.target : null;
+          if (!tgt) return;
+          if (tgt.closest("#next-btn, #mini-next-btn")) {
+            const nx = _pickUpcomingPrefetchCandidate() || (tracks.length > 1 ? tracks[(state.currentIndex + 1) % tracks.length] : null);
+            if (nx) warmNativeCoverAndLyricsForTrack(nx, true);
+            return;
+          }
+          if (tgt.closest("#prev-btn")) {
+            const pv = tracks.length > 1 ? tracks[(state.currentIndex - 1 + tracks.length) % tracks.length] : null;
+            if (pv) warmNativeCoverAndLyricsForTrack(pv, true);
+            return;
+          }
+          const row = tgt.closest(".track-item[data-track-idx]");
+          if (row) {
+            const idx = parseInt(row.getAttribute("data-track-idx"), 10);
+            const isCloudView = Array.isArray(state.cloudSearchResults) && state.cloudSearchResults.length > 0;
+            const listSource = isCloudView ? state.cloudSearchResults : tracks;
+            if (idx >= 0 && listSource && listSource[idx]) {
+              warmNativeCoverAndLyricsForTrack(listSource[idx], true);
+            }
+          }
+        } catch (_) {}
+      }, { passive: true });
 
       htmlAudio.addEventListener("timeupdate", () => {
         if (htmlAudio.src && !htmlAudio.paused) {
@@ -9859,6 +9986,7 @@ ${state.playbackRate || 1}`;
         _forceNextNativePosSync = true;
         _lastNativeMsSyncTs = Date.now();
         syncNativeMediaSession();
+        scheduleEarlyNeighborPrefetch(1100);
       });
       const _onAudioCanPlayReady = () => {
         const wasBuf = _isAudioBuffering;
@@ -15511,6 +15639,9 @@ ${state.playbackRate || 1}`;
                 syncNativeMediaSession();
                 if (state.isPlaying) {
                   _scheduleNextLyricBoundaryTimer();
+                  if ((state.currentTime || 0) >= 1.0 && typeof scheduleEarlyNeighborPrefetch === "function") {
+                    scheduleEarlyNeighborPrefetch(350);
+                  }
                 }
               }
               return true;

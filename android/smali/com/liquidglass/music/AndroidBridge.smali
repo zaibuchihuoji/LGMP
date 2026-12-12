@@ -52,6 +52,22 @@
     return-void
 .end method
 
+.method public setMediaClockAdvancingQuiet(Z)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1}, Lcom/liquidglass/music/MediaSessionHelper;->setClockAdvancingQuiet(Z)V
+    return-void
+.end method
+
+.method public prefetchMediaCover(Ljava/lang/String;)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1}, Lcom/liquidglass/music/CoverFetchTask;->prefetch(Ljava/lang/String;)V
+    return-void
+.end method
+
 .method public getStatusBarHeightDp()I
     .registers 7
     .annotation runtime Landroid/webkit/JavascriptInterface;

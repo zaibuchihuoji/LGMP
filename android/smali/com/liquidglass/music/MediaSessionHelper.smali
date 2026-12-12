@@ -505,6 +505,16 @@
 .end method
 
 # Registers: v0=bool; p0=advancing(Z)
+.method public static setClockAdvancingQuiet(Z)V
+    .locals 1
+    sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->clockAdvancing:Z
+    if-eq v0, p0, :done
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->snapshotPosAnchorNow()V
+    sput-boolean p0, Lcom/liquidglass/music/MediaSessionHelper;->clockAdvancing:Z
+    :done
+    return-void
+.end method
+
 .method public static setClockAdvancing(Z)V
     .locals 1
     sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->clockAdvancing:Z
@@ -757,7 +767,7 @@
     return-void
 .end method
 
-# Registers: v0=bool, v2-v3=long(450L)
+# Registers: v0=bool, v2-v3=long(48L / 165L)
 .method public static scheduleCoalescedPostMetaConfirm()V
     .locals 4
     sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->lastPlaying:Z
@@ -766,7 +776,9 @@
     if-nez v0, :done
     const/4 v0, 0x1
     sput-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->lrcConfirmScheduled:Z
-    const-wide/16 v2, 0x1c2
+    const-wide/16 v2, 0x30
+    invoke-static {v2, v3}, Lcom/liquidglass/music/MediaSessionHelper;->scheduleLrcConfirmDelayed(J)V
+    const-wide/16 v2, 0xa5
     invoke-static {v2, v3}, Lcom/liquidglass/music/MediaSessionHelper;->scheduleLrcConfirmDelayed(J)V
     :done
     return-void
@@ -809,7 +821,7 @@
     move-result-wide v2
     sget-wide v4, Lcom/liquidglass/music/MediaSessionHelper;->lastWholeLrcSentAt:J
     sub-long/2addr v2, v4
-    const-wide/16 v4, 0x78
+    const-wide/16 v4, 0x24
     cmp-long v0, v2, v4
     if-ltz v0, :done
     const/4 v0, 0x1
