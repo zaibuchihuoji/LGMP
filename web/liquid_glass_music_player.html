@@ -5557,6 +5557,15 @@
               <span class="ctx-state-pill" id="ctx-landscape-pill">开启</span>
             </div>
 
+            <!-- 播放页专属：跨厂商灵动岛歌词开关（OriginOS 原子岛 / 澎湃超级岛 / ColorOS 流体云） -->
+            <div class="ctx-menu-item ctx-np-only" data-ctx="vendor-island" id="ctx-vendor-island-item">
+              <span class="ctx-menu-item-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="8" cy="12" r="1.6" fill="currentColor"/><line x1="12" y1="12" x2="17" y2="12"/></svg>
+                <span id="ctx-vendor-island-label">灵动岛实时歌词</span>
+              </span>
+              <span class="ctx-state-pill" id="ctx-vendor-island-pill">已开启</span>
+            </div>
+
             <div class="ctx-divider ctx-np-only"></div>
 
             <div class="ctx-menu-item ctx-np-only" data-ctx="offline-cache" id="ctx-np-offline-item">
@@ -8439,15 +8448,124 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         })
       };
 
-      (function ensurePureNativeAtomicIslandMode() {
+      function detectNativeRomFamily() {
         try {
-          if (window.AndroidBridge && typeof window.AndroidBridge.getAppPackageName === "function" && typeof window.AndroidBridge.setAtomicIslandEnabled === "function") {
-            const pkgName = String(window.AndroidBridge.getAppPackageName() || "");
-            const isWhitelistedPkg = (pkgName === "com.apple.android.music" || pkgName === "com.kugou.android" || pkgName === "com.tencent.qqmusic" || pkgName === "com.netease.cloudmusic");
-            if (isWhitelistedPkg) window.AndroidBridge.setAtomicIslandEnabled(false);
+          if (window.AndroidBridge && typeof window.AndroidBridge.getDeviceRomFamily === "function") {
+            return String(window.AndroidBridge.getDeviceRomFamily() || "aosp");
           }
         } catch (_) {}
-      })();
+        return "web";
+      }
+
+      function syncVendorIslandPolicyAndMenuUI() {
+        const rom = detectNativeRomFamily();
+        let savedIslandOn = null;
+        let savedCapsulePref = null;
+        try {
+          savedIslandOn = localStorage.getItem("lg_island_lyric_on_v1");
+          savedCapsulePref = localStorage.getItem("lg_vendor_capsule_on_v1");
+        } catch (_) {}
+        state.islandLyricEnabled = savedIslandOn === null ? true : (savedIslandOn === "1");
+
+        let capsuleActive = false;
+        if (window.AndroidBridge && typeof window.AndroidBridge.setAtomicIslandEnabled === "function") {
+          if (rom === "vivo") {
+            // OriginOS 7 uses CooperateController (vivomusicmix) natively on ID 1001; ID 1002 must stay disabled!
+            capsuleActive = false;
+          } else if (rom === "hyperos") {
+            // Xiaomi HyperOS 2/3: enable Focus V2/V3 Super Island lyric capsule by default when island lyrics are ON
+            capsuleActive = state.islandLyricEnabled && (savedCapsulePref === null ? true : (savedCapsulePref === "1"));
+          } else if (rom === "coloros") {
+            // OPPO/OnePlus/realme ColorOS 15/16: MediaMetadata["lyricInfo"] + Music Fluid Cloud is always on when islandLyricEnabled;
+            // ID 1002 Live Updates progress-ring capsule is enabled by default on ColorOS 16+ or when toggled ON!
+            capsuleActive = state.islandLyricEnabled && (savedCapsulePref === null ? true : (savedCapsulePref === "1"));
+          } else {
+            capsuleActive = state.islandLyricEnabled && (savedCapsulePref === "1");
+          }
+          try { window.AndroidBridge.setAtomicIslandEnabled(capsuleActive); } catch (_) {}
+        }
+
+        const lblEl = document.getElementById("ctx-vendor-island-label");
+        const pillEl = document.getElementById("ctx-vendor-island-pill");
+        if (lblEl) {
+          lblEl.textContent = rom === "vivo"
+            ? "原子岛实时歌词"
+            : (rom === "hyperos" ? "澎湃超级岛歌词" : (rom === "coloros" ? "流体云实况歌词" : "灵动岛实时歌词"));
+        }
+        if (pillEl) {
+          if (!state.islandLyricEnabled) {
+            pillEl.textContent = "已关闭";
+          } else if (rom === "vivo") {
+            pillEl.textContent = "原子岛";
+          } else if (rom === "hyperos") {
+            let st = "";
+            try { st = window.AndroidBridge && window.AndroidBridge.getLiveUpdateStatus ? String(window.AndroidBridge.getLiveUpdateStatus()) : ""; } catch (_) {}
+            pillEl.textContent = st === "shizuku_unauth" ? "授权 Shizuku" : (st === "denied" ? "去授权" : "超级岛");
+          } else if (rom === "coloros") {
+            let st = "";
+            try { st = window.AndroidBridge && window.AndroidBridge.getLiveUpdateStatus ? String(window.AndroidBridge.getLiveUpdateStatus()) : ""; } catch (_) {}
+            pillEl.textContent = st === "denied" ? "去授权" : "流体云";
+          } else {
+            pillEl.textContent = "已开启";
+          }
+        }
+      }
+
+      function toggleVendorIslandFromMenu() {
+        const rom = detectNativeRomFamily();
+        let st = "";
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.getLiveUpdateStatus === "function") {
+            st = String(window.AndroidBridge.getLiveUpdateStatus() || "");
+          }
+        } catch (_) {}
+        if (state.islandLyricEnabled && rom === "hyperos" && st === "shizuku_unauth") {
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.unlockIslandViaShizuku === "function") {
+              window.AndroidBridge.unlockIslandViaShizuku();
+            }
+          } catch (_) {}
+          showToast("请在弹出的 Shizuku 窗口点击允许，即可解锁澎湃超级岛实时歌词");
+          return;
+        }
+        if (state.islandLyricEnabled && st === "denied" && (rom === "hyperos" || rom === "coloros")) {
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.openLiveUpdateSettings === "function") {
+              window.AndroidBridge.openLiveUpdateSettings();
+            }
+          } catch (_) {}
+          showToast(rom === "hyperos" ? "基础音乐岛已就绪；自定义歌词岛请开启「焦点通知」或运行 Shizuku 授权" : "请在系统通知设置中开启「流体云 / 实时更新」权限");
+          return;
+        }
+        state.islandLyricEnabled = !state.islandLyricEnabled;
+        try {
+          localStorage.setItem("lg_island_lyric_on_v1", state.islandLyricEnabled ? "1" : "0");
+          localStorage.setItem("lg_vendor_capsule_on_v1", state.islandLyricEnabled ? "1" : "0");
+        } catch (_) {}
+        syncVendorIslandPolicyAndMenuUI();
+        _lastNativeWholeLrcSent = "__force_resync__";
+        _lastNativeColorOsJsonSent = "__force_resync__";
+        _lastNativeLyricSent = "__force_resync__";
+        syncNativeMediaSession();
+        const name = rom === "vivo" ? "原子岛歌词" : (rom === "hyperos" ? "澎湃超级岛歌词" : (rom === "coloros" ? "ColorOS 流体云歌词" : "灵动岛实时歌词"));
+        showToast(state.islandLyricEnabled ? `已开启${name}` : `已关闭${name}`);
+      }
+
+      window.__onShizukuStateChanged = function() {
+        syncVendorIslandPolicyAndMenuUI();
+        _lastNativeLyricSent = "__force_resync__";
+        if (typeof syncNativeMediaSession === "function") syncNativeMediaSession();
+      };
+      window.__onShizukuUnlockDone = function(res) {
+        syncVendorIslandPolicyAndMenuUI();
+        if (res === "ok") {
+          _lastNativeLyricSent = "__force_resync__";
+          if (typeof syncNativeMediaSession === "function") syncNativeMediaSession();
+          showToast("已通过 Shizuku 解锁灵动岛实时歌词");
+        }
+      };
+
+      syncVendorIslandPolicyAndMenuUI();
 
       function switchMainTab(targetOrIdx, maybeIdx) {
         if (typeof closePlaylistDetailPage === 'function') closePlaylistDetailPage();
@@ -8827,6 +8945,152 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
       let _lastNativeLyricSent = null;
       let _lastNativeMediaIdSent = "";
       let _lastNativeWholeLrcSent = null;
+      let _lastNativeColorOsJsonSent = "__unset__";
+      let _lastNativeColorOsTransSent = false;
+      let _lastNativeNextLyricSent = "__unset__";
+      let _colorOsSessionGeneration = 0;
+      let _colorOsLastGenMediaId = "";
+
+      function _fmtColorOsTimestampMs(msVal) {
+        const clamped = Math.max(0, Math.min(5999999, Math.round(Number(msVal) || 0)));
+        const mm = String(Math.floor(clamped / 60000)).padStart(2, "0");
+        const ss = String(Math.floor((clamped % 60000) / 1000)).padStart(2, "0");
+        const mmm = String(clamped % 1000).padStart(3, "0");
+        return `${mm}:${ss}.${mmm}`;
+      }
+
+      function _cleanColorOsSingleLine(raw, keepEdgeSpaces) {
+        const s = String(raw || "").replace(/[\r\n\u2028\u2029]+/g, " ");
+        return keepEdgeSpaces ? s : s.replace(/[ \t]+/g, " ").trim();
+      }
+
+      function buildColorOsLyricInfoPayload(track, trackMediaId, sessionGen) {
+        if (!track || !state.islandLyricEnabled) return { json: "", hasTrans: false };
+        if (track.lyrics && track.lyrics._unsynced) return { json: "", hasTrans: false };
+        const hasArr = Array.isArray(track.lyrics) && track.lyrics.length > 0;
+        if (!hasArr && !track._lyricsResolved) return { json: "", hasTrans: false };
+
+        const offsetSec = (typeof getTrackLyricOffsetSec === "function") ? (Number(getTrackLyricOffsetSec(track)) || 0) : 0;
+        const firstTxt = (hasArr && track.lyrics[0] && track.lyrics[0].text) ? String(track.lyrics[0].text) : "";
+        const cacheKey = `cos1:${sessionGen}:${Boolean(track._lyricsResolved)}:${hasArr ? track.lyrics.length : 0}:${Math.round(offsetSec * 1000)}:${firstTxt}`;
+        if (track._cachedColorOsKey === cacheKey && typeof track._cachedColorOsJson === "string") {
+          return { json: track._cachedColorOsJson, hasTrans: Boolean(track._cachedColorOsHasTrans) };
+        }
+
+        const songName = _cleanColorOsSingleLine(track.title || "LGMP", false) || "LGMP";
+        const artistName = _cleanColorOsSingleLine(track.artist || "LGMP", false) || "LGMP";
+        const albumName = _cleanColorOsSingleLine(track.album || songName, false);
+        const durSec = Math.max(1, Math.round(Number(track.duration || state.duration || 180)));
+
+        let lrcOut = "";
+        let rawOut = "";
+        let transOut = "";
+        let romaOut = "";
+        let hasWordLane = false;
+        let hasTransLane = false;
+        let hasRomaLane = false;
+        let validLineCount = 0;
+
+        if (hasArr) {
+          const sorted = track.lyrics.slice().sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+          let prevLineMs = 0;
+          for (let i = 0; i < sorted.length; i++) {
+            const row = sorted[i];
+            const cleanTxt = row && row.text ? _cleanColorOsSingleLine(row.text, false) : "";
+            if (!cleanTxt || cleanTxt.startsWith("正在加载《")) continue;
+            const lineMs = Math.max(prevLineMs, Math.round(Math.max(0, (Number(row.time) || 0) - offsetSec) * 1000));
+            prevLineMs = lineMs;
+            const lineTag = `[${_fmtColorOsTimestampMs(lineMs)}]`;
+            lrcOut += `${lineTag}${cleanTxt}\n`;
+            validLineCount++;
+
+            if (Array.isArray(row.words) && row.words.length > 0) {
+              hasWordLane = true;
+              let wordBuf = lineTag;
+              let prevWordMs = lineMs;
+              let lastEndMs = lineMs;
+              for (let w = 0; w < row.words.length; w++) {
+                const wd = row.words[w];
+                const wTxt = wd && wd.tx ? _cleanColorOsSingleLine(wd.tx, true) : "";
+                if (!wTxt) continue;
+                const wsMs = Math.max(prevWordMs, Math.round(Math.max(0, (Number(wd.start) || 0) - offsetSec) * 1000));
+                const weMs = Math.max(wsMs, Math.round(Math.max(0, (Number(wd.end) || ((Number(wd.start) || 0) + (Number(wd.dur) || 0.1))) - offsetSec) * 1000));
+                prevWordMs = wsMs;
+                lastEndMs = weMs;
+                wordBuf += `<${_fmtColorOsTimestampMs(wsMs)}>${wTxt}`;
+              }
+              wordBuf += `<${_fmtColorOsTimestampMs(lastEndMs)}>\n`;
+              rawOut += wordBuf;
+            } else {
+              rawOut += `${lineTag}${cleanTxt}\n`;
+            }
+
+            if (row.trans) {
+              const tTxt = _cleanColorOsSingleLine(row.trans, false);
+              if (tTxt && tTxt !== cleanTxt) {
+                hasTransLane = true;
+                transOut += `${lineTag}${tTxt}\n`;
+              }
+            }
+            if (row.roma) {
+              const rTxt = _cleanColorOsSingleLine(row.roma, false);
+              if (rTxt) {
+                hasRomaLane = true;
+                romaOut += `${lineTag}${rTxt}\n`;
+              }
+            }
+          }
+        }
+
+        const payloadObj = {
+          songName,
+          artist: artistName,
+          album: albumName,
+          songId: String(trackMediaId || "0"),
+          lyricType: 0,
+          lyric: lrcOut,
+          noLyric: validLineCount === 0,
+          provider: "com.apple.android.music",
+          source: "LGMP-v1.0",
+          trackKey: `${trackMediaId}|${songName.toLowerCase()}|${artistName.toLowerCase()}|${durSec}`,
+          sessionGeneration: sessionGen
+        };
+        if (hasWordLane && rawOut) payloadObj.rawLyric = rawOut;
+        if (hasTransLane && transOut) {
+          payloadObj.translationLyric = transOut;
+          payloadObj.translation = transOut;
+        }
+        if (hasRomaLane && romaOut) payloadObj.roma = romaOut;
+
+        let jsonStr = JSON.stringify(payloadObj);
+        if (jsonStr.length > 120000) {
+          delete payloadObj.rawLyric;
+          delete payloadObj.roma;
+          jsonStr = JSON.stringify(payloadObj);
+        }
+        if (jsonStr.length > 128000) {
+          jsonStr = "";
+          hasTransLane = false;
+        }
+        track._cachedColorOsKey = cacheKey;
+        track._cachedColorOsJson = jsonStr;
+        track._cachedColorOsHasTrans = hasTransLane;
+        return { json: jsonStr, hasTrans: hasTransLane };
+      }
+
+      function getNextRealtimeLyricLine(track) {
+        if (!track || !Array.isArray(track.lyrics) || track.lyrics.length < 2) return "";
+        if (track.lyrics._unsynced) return "";
+        const offsetSec = (typeof getTrackLyricOffsetSec === "function") ? (Number(getTrackLyricOffsetSec(track)) || 0) : 0;
+        const curT = Number(state.currentTime || 0) + offsetSec + 0.08;
+        let idx = -1;
+        for (let i = 0; i < track.lyrics.length; i++) {
+          if (curT >= (Number(track.lyrics[i].time) || 0)) idx = i;
+          else break;
+        }
+        const nextRow = track.lyrics[idx + 1];
+        return (nextRow && nextRow.text) ? String(nextRow.text).trim() : "";
+      }
       let _lastNativeClockAdvancingSent = null;
       let _lastNativeSpeedSent = null;
       let _lastNativeEffectiveSpeed = 0;
@@ -8891,11 +9155,21 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
           }
           if (window.AndroidBridge && typeof window.AndroidBridge.setMediaTrackInfo === "function") {
             const nextMid = String(track.ncmId || track.id || track.title || "lg_0");
+            if (nextMid !== _colorOsLastGenMediaId) {
+              _colorOsLastGenMediaId = nextMid;
+              _colorOsSessionGeneration += 1;
+            }
             const preLrc = (typeof buildWholeLrcForNativeIsland === "function") ? buildWholeLrcForNativeIsland(track) : "";
             if (nextMid !== _lastNativeMediaIdSent || preLrc !== _lastNativeWholeLrcSent) {
               _lastNativeMediaIdSent = nextMid;
               _lastNativeWholeLrcSent = preLrc;
               window.AndroidBridge.setMediaTrackInfo(nextMid, preLrc);
+            }
+            if (typeof window.AndroidBridge.setVendorIslandTrackExt === "function" && typeof buildColorOsLyricInfoPayload === "function") {
+              const preCos = buildColorOsLyricInfoPayload(track, nextMid, _colorOsSessionGeneration);
+              _lastNativeColorOsJsonSent = preCos.json;
+              _lastNativeColorOsTransSent = preCos.hasTrans;
+              window.AndroidBridge.setVendorIslandTrackExt(preCos.json, preCos.hasTrans);
             }
           }
         } catch (_) {}
@@ -9489,11 +9763,24 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
             }
             const trackMediaId = String(track.ncmId || track.id || title || "lg_0");
             const isNewNativeMediaId = trackMediaId !== _lastNativeMediaIdSent;
+            const isNewColorOsTrack = trackMediaId !== _colorOsLastGenMediaId;
+            if (isNewColorOsTrack) {
+              _colorOsLastGenMediaId = trackMediaId;
+              _colorOsSessionGeneration += 1;
+            }
             const wholeLrc = buildWholeLrcForNativeIsland(track);
             if ((isNewNativeMediaId || wholeLrc !== _lastNativeWholeLrcSent) && typeof window.AndroidBridge.setMediaTrackInfo === "function") {
               _lastNativeMediaIdSent = trackMediaId;
               _lastNativeWholeLrcSent = wholeLrc;
               window.AndroidBridge.setMediaTrackInfo(trackMediaId, wholeLrc);
+            }
+            if (typeof window.AndroidBridge.setVendorIslandTrackExt === "function") {
+              const cosInfo = buildColorOsLyricInfoPayload(track, trackMediaId, _colorOsSessionGeneration);
+              if (isNewColorOsTrack || cosInfo.json !== _lastNativeColorOsJsonSent || cosInfo.hasTrans !== _lastNativeColorOsTransSent) {
+                _lastNativeColorOsJsonSent = cosInfo.json;
+                _lastNativeColorOsTransSent = cosInfo.hasTrans;
+                window.AndroidBridge.setVendorIslandTrackExt(cosInfo.json, cosInfo.hasTrans);
+              }
             }
             const readyVal = typeof htmlAudio.readyState === "number" ? htmlAudio.readyState : 4;
             const isAudioClockAdvancing = Boolean(
@@ -9542,9 +9829,15 @@ ${state.playbackRate || 1}`;
               window.AndroidBridge.updateMediaFav(isRealFav);
             }
             const nextNativeLrc = state.islandLyricEnabled ? liveLyric : "";
-            if (_lastNativeLyricSent !== nextNativeLrc && typeof window.AndroidBridge.updateMediaLyric === "function") {
+            const nextUpcomingLrc = (state.islandLyricEnabled && state.isPlaying) ? getNextRealtimeLyricLine(track) : "";
+            if (_lastNativeLyricSent !== nextNativeLrc || _lastNativeNextLyricSent !== nextUpcomingLrc) {
               _lastNativeLyricSent = nextNativeLrc;
-              window.AndroidBridge.updateMediaLyric(nextNativeLrc);
+              _lastNativeNextLyricSent = nextUpcomingLrc;
+              if (typeof window.AndroidBridge.updateMediaLyricPair === "function") {
+                window.AndroidBridge.updateMediaLyricPair(nextNativeLrc, nextUpcomingLrc);
+              } else if (typeof window.AndroidBridge.updateMediaLyric === "function") {
+                window.AndroidBridge.updateMediaLyric(nextNativeLrc);
+              }
             }
             if (needFullSessionUpdate) {
               _forceNextNativePosSync = false;
@@ -9592,6 +9885,9 @@ ${state.playbackRate || 1}`;
           } else if (action === "fav") {
             const cur = getActiveTrack();
             if (cur) toggleTrackLikedUnified(cur);
+          } else if (action === "toggleTrans") {
+            const tb = document.getElementById("toggle-tlyric-btn");
+            if (tb) tb.click();
           } else if (action === "mode") {
             if (dom.modeBtn) dom.modeBtn.click();
           } else if (action === "setFav") {
@@ -13632,6 +13928,8 @@ ${state.playbackRate || 1}`;
           state.contextTargetTrack = null;
           if (act === "landscape") {
             setNowPlayingLandscape(!state.npLandscapeMode, false);
+          } else if (act === "vendor-island") {
+            toggleVendorIslandFromMenu();
           } else if (act === "play-next") {
             if (target && typeof insertTracksPlayNext === "function") insertTracksPlayNext(target, false);
           } else if (act === "offline-cache") {
@@ -13665,6 +13963,7 @@ ${state.playbackRate || 1}`;
         }
         syncPlaybackSpeedUI();
         syncLandscapeMenuUI();
+        syncVendorIslandPolicyAndMenuUI();
         syncAudioQualityMenuUI();
         if (typeof syncContextOfflineMenuLabels === "function") syncContextOfflineMenuLabels(state.contextTargetTrack);
         dom.contextBackdrop.classList.add("open");

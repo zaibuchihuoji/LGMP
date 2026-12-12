@@ -221,7 +221,7 @@
     const-string v5, "-c"
     aput-object v5, v3, v4
     const/4 v4, 0x2
-    const-string v5, "appops set com.liquidglass.music POST_PROMOTED_NOTIFICATIONS allow"
+    const-string v5, "appops set com.apple.android.music POST_PROMOTED_NOTIFICATIONS allow"
     aput-object v5, v3, v4
     invoke-virtual {v1, v3}, Landroid/os/Parcel;->writeStringArray([Ljava/lang/String;)V
     const/4 v3, 0x0

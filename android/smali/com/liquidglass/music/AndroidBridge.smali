@@ -36,6 +36,31 @@
     return-void
 .end method
 
+.method public updateMediaLyricPair(Ljava/lang/String;Ljava/lang/String;)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1, p2}, Lcom/liquidglass/music/MediaSessionHelper;->updateLyricPair(Ljava/lang/String;Ljava/lang/String;)V
+    return-void
+.end method
+
+.method public setVendorIslandTrackExt(Ljava/lang/String;Z)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1, p2}, Lcom/liquidglass/music/MediaSessionHelper;->setVendorTrackExt(Ljava/lang/String;Z)V
+    return-void
+.end method
+
+.method public getDeviceRomFamily()Ljava/lang/String;
+    .locals 1
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->getRomFamilyCode()Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+.end method
+
 .method public setMediaTrackInfo(Ljava/lang/String;Ljava/lang/String;)V
     .locals 0
     .annotation runtime Landroid/webkit/JavascriptInterface;

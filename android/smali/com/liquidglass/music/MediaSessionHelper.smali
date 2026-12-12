@@ -12,6 +12,9 @@
 .field public static lastCoverUrl:Ljava/lang/String;
 .field public static lastCoverBitmap:Landroid/graphics/Bitmap;
 .field public static lastLyric:Ljava/lang/String;
+.field public static lastNextLyric:Ljava/lang/String;
+.field public static lastColorOsLyricJson:Ljava/lang/String;
+.field public static hasColorOsTranslation:Z
 .field public static lastMediaId:Ljava/lang/String;
 .field public static lastWholeLrc:Ljava/lang/String;
 .field private static lastWholeLrcSentAt:J
@@ -675,6 +678,10 @@
     sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastMetaSig:Ljava/lang/String;
     sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastRealArtist:Ljava/lang/String;
     sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->postBindConfirmedMediaId:Ljava/lang/String;
+    sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastNextLyric:Ljava/lang/String;
+    sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastColorOsLyricJson:Ljava/lang/String;
+    const/4 v1, 0x0
+    sput-boolean v1, Lcom/liquidglass/music/MediaSessionHelper;->hasColorOsTranslation:Z
     const/4 v1, 0x1
     sput-boolean v1, Lcom/liquidglass/music/MediaSessionHelper;->postMetaSettleNeeded:Z
     sput-object p1, Lcom/liquidglass/music/MediaSessionHelper;->lastWholeLrc:Ljava/lang/String;
@@ -720,6 +727,10 @@
 .method public static maybePushWholeLrcExtras(Z)V
     .locals 10
     :try_start
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->detectRomFamily()I
+    move-result v2
+    const/4 v0, 0x2
+    if-ge v2, v0, :done
     sget-object v0, Lcom/liquidglass/music/MediaSessionHelper;->session:Landroid/media/session/MediaSession;
     if-eqz v0, :done
     # CRITICAL Rule 1: Never push lrc_change or burn lastWholeLrcSentAt while PAUSED (Atomic Island binds on STATE_PLAYING)!
@@ -1256,6 +1267,47 @@
     return-void
 .end method
 
+.method public static updateLyricPair(Ljava/lang/String;Ljava/lang/String;)V
+    .locals 0
+    sput-object p1, Lcom/liquidglass/music/MediaSessionHelper;->lastNextLyric:Ljava/lang/String;
+    invoke-static {p0}, Lcom/liquidglass/music/MediaSessionHelper;->updateLyric(Ljava/lang/String;)V
+    return-void
+.end method
+
+.method public static setVendorTrackExt(Ljava/lang/String;Z)V
+    .locals 2
+    :try_start
+    if-nez p0, :json_ok
+    const-string p0, ""
+    :json_ok
+    sget-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastColorOsLyricJson:Ljava/lang/String;
+    invoke-virtual {p0, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v1
+    if-eqz v1, :changed
+    sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->hasColorOsTranslation:Z
+    if-ne p1, v0, :changed
+    return-void
+
+    :changed
+    sput-object p0, Lcom/liquidglass/music/MediaSessionHelper;->lastColorOsLyricJson:Ljava/lang/String;
+    sput-boolean p1, Lcom/liquidglass/music/MediaSessionHelper;->hasColorOsTranslation:Z
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isColorOs()Z
+    move-result v0
+    if-eqz v0, :done
+    sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->pendingTrackSwitch:Z
+    if-nez v0, :done
+    sget-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastTitle:Ljava/lang/String;
+    if-eqz v0, :done
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->refreshSessionAndNotification()V
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_err
+    goto :done
+    :catch_err
+    move-exception v0
+    :done
+    return-void
+.end method
+
 .method public static updateLyric(Ljava/lang/String;)V
     .locals 1
     :try_start
@@ -1363,6 +1415,9 @@
     sget-boolean v6, Lcom/liquidglass/music/NotifViewsHelper;->isFav:Z
     sget-object v7, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
     sget-object v8, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverUrl:Ljava/lang/String;
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v9
+    if-eqz v9, :meta_sig_build
     if-eqz v8, :meta_sig_build
     const-string v9, "http"
     invoke-virtual {v8, v9}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
@@ -1382,6 +1437,22 @@
     invoke-virtual {v10}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
     move-result-object v9
     :meta_sig_ready
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isColorOs()Z
+    move-result v10
+    if-eqz v10, :after_coloros_sig
+    sget-object v8, Lcom/liquidglass/music/MediaSessionHelper;->lastColorOsLyricJson:Ljava/lang/String;
+    if-eqz v8, :after_coloros_sig
+    new-instance v10, Ljava/lang/StringBuilder;
+    invoke-direct {v10}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-virtual {v10, v9}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const/16 v9, 0x7c
+    invoke-virtual {v10, v9}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
+    invoke-virtual {v8}, Ljava/lang/String;->hashCode()I
+    move-result v9
+    invoke-virtual {v10, v9}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+    invoke-virtual {v10}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v9
+    :after_coloros_sig
     sget-object v10, Lcom/liquidglass/music/MediaSessionHelper;->lastMetaSig:Ljava/lang/String;
     invoke-virtual {v9, v10}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v10
@@ -1424,12 +1495,20 @@
     invoke-virtual {v5, v8, v6, v7}, Landroid/media/MediaMetadata$Builder;->putLong(Ljava/lang/String;J)Landroid/media/MediaMetadata$Builder;
     sget-object v6, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
     if-nez v6, :has_meta_bmp
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v8
+    if-eqz v8, :non_vivo_fb_bmp
     sget-object v7, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverUrl:Ljava/lang/String;
     if-eqz v7, :use_fb_icon
     const-string v8, "http"
     invoke-virtual {v7, v8}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
     move-result v8
     if-nez v8, :no_meta_bmp
+    goto :use_fb_icon
+    :non_vivo_fb_bmp
+    invoke-static {v0}, Lcom/liquidglass/music/VendorIslandHelper;->getOrCreateFallbackCoverBitmap(Landroid/content/Context;)Landroid/graphics/Bitmap;
+    move-result-object v6
+    if-nez v6, :has_meta_bmp
     :use_fb_icon
     sget-object v6, Lcom/liquidglass/music/MediaSessionHelper;->fallbackIconBitmap:Landroid/graphics/Bitmap;
     if-nez v6, :has_meta_bmp
@@ -1474,6 +1553,17 @@
     invoke-virtual {v5, v7, v6}, Landroid/media/MediaMetadata$Builder;->putRating(Ljava/lang/String;Landroid/media/Rating;)Landroid/media/MediaMetadata$Builder;
     const-string v7, "android.media.metadata.RATING"
     invoke-virtual {v5, v7, v6}, Landroid/media/MediaMetadata$Builder;->putRating(Ljava/lang/String;Landroid/media/Rating;)Landroid/media/MediaMetadata$Builder;
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isColorOs()Z
+    move-result v6
+    if-eqz v6, :after_coloros_meta
+    sget-object v6, Lcom/liquidglass/music/MediaSessionHelper;->lastColorOsLyricJson:Ljava/lang/String;
+    if-eqz v6, :after_coloros_meta
+    invoke-virtual {v6}, Ljava/lang/String;->length()I
+    move-result v7
+    if-lez v7, :after_coloros_meta
+    const-string v7, "lyricInfo"
+    invoke-virtual {v5, v7, v6}, Landroid/media/MediaMetadata$Builder;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/media/MediaMetadata$Builder;
+    :after_coloros_meta
     invoke-virtual {v5}, Landroid/media/MediaMetadata$Builder;->build()Landroid/media/MediaMetadata;
     move-result-object v5
     invoke-virtual {v1, v5}, Landroid/media/session/MediaSession;->setMetadata(Landroid/media/MediaMetadata;)V
@@ -1587,7 +1677,14 @@
     invoke-virtual {v5, v6}, Landroid/app/Notification$Builder;->setSmallIcon(I)Landroid/app/Notification$Builder;
 
     sget-object v6, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
+    if-nez v6, :set_notif_large
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v7
+    if-nez v7, :no_large_icon
+    invoke-static {v0}, Lcom/liquidglass/music/VendorIslandHelper;->getOrCreateFallbackCoverBitmap(Landroid/content/Context;)Landroid/graphics/Bitmap;
+    move-result-object v6
     if-eqz v6, :no_large_icon
+    :set_notif_large
     invoke-virtual {v5, v6}, Landroid/app/Notification$Builder;->setLargeIcon(Landroid/graphics/Bitmap;)Landroid/app/Notification$Builder;
     :no_large_icon
 
@@ -1684,8 +1781,22 @@
     invoke-virtual {v6, v7}, Landroid/app/Notification$MediaStyle;->setShowActionsInCompactView([I)Landroid/app/Notification$MediaStyle;
     invoke-virtual {v5, v6}, Landroid/app/Notification$Builder;->setStyle(Landroid/app/Notification$Style;)Landroid/app/Notification$Builder;
 
+    invoke-static {v5}, Lcom/liquidglass/music/VendorIslandHelper;->applyForegroundImmediate(Landroid/app/Notification$Builder;)V
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v6
+    if-eqz v6, :after_hyper_media_share
+    sget-object v6, Lcom/liquidglass/music/MediaSessionHelper;->lastMediaId:Ljava/lang/String;
+    invoke-static {v5, v2, v3, v6}, Lcom/liquidglass/music/VendorIslandHelper;->attachHyperMediaShareToBuilder(Landroid/app/Notification$Builder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+    :after_hyper_media_share
+
     invoke-virtual {v5}, Landroid/app/Notification$Builder;->build()Landroid/app/Notification;
     move-result-object v6
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v7
+    if-eqz v7, :after_post_hyper_share
+    sget-object v7, Lcom/liquidglass/music/MediaSessionHelper;->lastMediaId:Ljava/lang/String;
+    invoke-static {v6, v2, v3, v7}, Lcom/liquidglass/music/VendorIslandHelper;->attachHyperMediaShareToNotification(Landroid/app/Notification;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+    :after_post_hyper_share
     sput-object v6, Lcom/liquidglass/music/MediaSessionHelper;->lastNotification:Landroid/app/Notification;
 
     const-string v7, "notification"
@@ -1709,6 +1820,14 @@
     const-class v9, Lcom/liquidglass/music/MediaPlaybackService;
     invoke-direct {v7, v0, v9}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
     :try_fg_start
+    sget v9, Landroid/os/Build$VERSION;->SDK_INT:I
+    const/16 v10, 0x1a
+    if-lt v9, v10, :legacy_start_svc
+    sget-boolean v9, Lcom/liquidglass/music/MediaPlaybackService;->isRunning:Z
+    if-nez v9, :legacy_start_svc
+    invoke-virtual {v0, v7}, Landroid/content/Context;->startForegroundService(Landroid/content/Intent;)Landroid/content/ComponentName;
+    goto :skip_fg
+    :legacy_start_svc
     invoke-virtual {v0, v7}, Landroid/content/Context;->startService(Landroid/content/Intent;)Landroid/content/ComponentName;
     :try_fg_end
     .catch Ljava/lang/Throwable; {:try_fg_start .. :try_fg_end} :catch_fg

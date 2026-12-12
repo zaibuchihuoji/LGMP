@@ -88,8 +88,17 @@
     const-string v0, "ACTION_MODE"
     invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v1
-    if-eqz v1, :chk_compat_rating
+    if-eqz v1, :chk_trans
     const-string v0, "window.__nativeMediaAction && window.__nativeMediaAction('mode')"
+    invoke-static {v0}, Lcom/liquidglass/music/MediaSessionHelper;->dispatchJs(Ljava/lang/String;)V
+    return-void
+
+    :chk_trans
+    const-string v0, "io.github.andrealtb.lockscreenlyrics.action.TOGGLE_TRANSLATION"
+    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v1
+    if-eqz v1, :chk_compat_rating
+    const-string v0, "window.__nativeMediaAction && window.__nativeMediaAction('toggleTrans')"
     invoke-static {v0}, Lcom/liquidglass/music/MediaSessionHelper;->dispatchJs(Ljava/lang/String;)V
     return-void
 

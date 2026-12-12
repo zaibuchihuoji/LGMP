@@ -186,6 +186,9 @@
     invoke-virtual {v0, v3}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
     move-result v3
     if-eqz v3, :full_refresh_data_uri
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v3
+    if-eqz v3, :full_refresh_data_uri
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->postNotifOnlyRefreshOnMainLooper()V
     goto :done
     :full_refresh_data_uri

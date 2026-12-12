@@ -59,6 +59,22 @@
     check-cast v1, Landroid/app/NotificationManager;
     if-eqz v1, :mark_done
     invoke-virtual {v1, v0}, Landroid/app/NotificationManager;->createNotificationChannel(Landroid/app/NotificationChannel;)V
+
+    # Dedicated silent IMPORTANCE_HIGH (4) channel required by Xiaomi HyperOS 2/3 Focus Notification & Super Island
+    new-instance v0, Landroid/app/NotificationChannel;
+    const-string v2, "lgmp_hyper_focus_v2"
+    const-string v3, "\u8d85\u7ea7\u5c9b\u5b9e\u65f6\u6b4c\u8bcd"
+    const/4 v4, 0x4
+    invoke-direct {v0, v2, v3, v4}, Landroid/app/NotificationChannel;-><init>(Ljava/lang/String;Ljava/lang/CharSequence;I)V
+    const/4 v2, 0x0
+    invoke-virtual {v0, v2}, Landroid/app/NotificationChannel;->setShowBadge(Z)V
+    invoke-virtual {v0, v2}, Landroid/app/NotificationChannel;->enableVibration(Z)V
+    const/4 v2, 0x0
+    const/4 v3, 0x0
+    invoke-virtual {v0, v2, v3}, Landroid/app/NotificationChannel;->setSound(Landroid/net/Uri;Landroid/media/AudioAttributes;)V
+    const/4 v2, 0x1
+    invoke-virtual {v0, v2}, Landroid/app/NotificationChannel;->setLockscreenVisibility(I)V
+    invoke-virtual {v1, v0}, Landroid/app/NotificationManager;->createNotificationChannel(Landroid/app/NotificationChannel;)V
     :mark_done
     const/4 v0, 0x1
     sput-boolean v0, Lcom/liquidglass/music/LiveIslandHelper;->channelReady:Z
@@ -218,6 +234,27 @@
     if-nez p0, :has_ctx
     return-void
     :has_ctx
+    # On Xiaomi HyperOS, ID 1002 (Android 16 ProgressStyle) MUST NOT post or collide with MediaStyle;
+    # HyperOS Focus V3 lyrics run exclusively on dedicated HyperIslandLyricService (ID 1003)!
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v1
+    if-eqz v1, :not_hyper_1002
+    invoke-static {p0, p5, p6, p7}, Lcom/liquidglass/music/HyperIslandLyricService;->publishOrStop(Landroid/content/Context;ZII)V
+    sget-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->isPosted:Z
+    if-eqz v1, :hyper_ret_early
+    const-string v0, "notification"
+    invoke-virtual {p0, v0}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+    move-result-object v0
+    check-cast v0, Landroid/app/NotificationManager;
+    if-eqz v0, :hyper_clr_flag
+    const/16 v1, 0x3ea
+    invoke-virtual {v0, v1}, Landroid/app/NotificationManager;->cancel(I)V
+    :hyper_clr_flag
+    const/4 v1, 0x0
+    sput-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->isPosted:Z
+    :hyper_ret_early
+    return-void
+    :not_hyper_1002
     # Fast 0-IPC exit when disabled/paused and notification 1002 is not posted!
     sget-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->atomicIslandEnabled:Z
     if-eqz v1, :chk_cancel_needed
@@ -252,8 +289,15 @@
     sget v1, Landroid/os/Build$VERSION;->SDK_INT:I
     const/16 v2, 0x1a
     if-lt v1, v2, :old_b
-    new-instance v1, Landroid/app/Notification$Builder;
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v2
+    if-eqz v2, :std_live_ch
+    const-string v2, "lgmp_hyper_focus_v2"
+    goto :mk_o_builder
+    :std_live_ch
     const-string v2, "liuli_live_island_v1"
+    :mk_o_builder
+    new-instance v1, Landroid/app/Notification$Builder;
     invoke-direct {v1, p0, v2}, Landroid/app/Notification$Builder;-><init>(Landroid/content/Context;Ljava/lang/String;)V
     goto :b_ready
     :old_b
@@ -261,24 +305,51 @@
     invoke-direct {v1, p0}, Landroid/app/Notification$Builder;-><init>(Landroid/content/Context;)V
     :b_ready
 
-    # Title & Lyric/Artist (Standard Style / ProgressStyle — NO setColorized, NO MediaStyle, NO RemoteViews!)
-    invoke-virtual {v1, p1}, Landroid/app/Notification$Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
-    move-object v2, p2
+    # Vendor-aware Title / ContentText / SmallIcon layout:
+    # On ColorOS Fluid Cloud & HyperOS Super Island, show active lyric as primary headline when available!
+    move-object v2, p1
     move-object v3, p1
-    if-eqz p3, :no_lyric
+    move-object v4, p2
+    if-eqz p3, :apply_titles
     invoke-virtual {p3}, Ljava/lang/String;->trim()Ljava/lang/String;
+    move-result-object v5
+    invoke-virtual {v5}, Ljava/lang/String;->length()I
+    move-result v6
+    if-lez v6, :apply_titles
+    move-object v2, v5
+    move-object v3, v5
+    new-instance v5, Ljava/lang/StringBuilder;
+    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-virtual {v5, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v6, " \u00b7 "
+    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v5, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
     move-result-object v4
-    invoke-virtual {v4}, Ljava/lang/String;->length()I
-    move-result v5
-    if-lez v5, :no_lyric
-    move-object v2, v4
-    move-object v3, v4
     invoke-virtual {v1, p2}, Landroid/app/Notification$Builder;->setSubText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
-    :no_lyric
-    invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
+    :apply_titles
+    invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
+    invoke-virtual {v1, v4}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 
-    const v2, 0x01080024
+    const v2, 0x7f020008
     invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setSmallIcon(I)Landroid/app/Notification$Builder;
+
+    # On ColorOS Fluid Cloud, render live 96x96 circular progress-ring SmallIcon!
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isColorOs()Z
+    move-result v2
+    if-eqz v2, :after_coloros_ring
+    if-lez p7, :after_coloros_ring
+    int-to-long v4, p6
+    const-wide/16 v2, 0x64
+    mul-long/2addr v4, v2
+    int-to-long v2, p7
+    div-long/2addr v4, v2
+    long-to-int v2, v4
+    invoke-static {v2}, Lcom/liquidglass/music/VendorIslandHelper;->buildColorOsProgressRingIcon(I)Landroid/graphics/drawable/Icon;
+    move-result-object v2
+    if-eqz v2, :after_coloros_ring
+    invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setSmallIcon(Landroid/graphics/drawable/Icon;)Landroid/app/Notification$Builder;
+    :after_coloros_ring
     if-eqz p4, :no_bmp
     invoke-virtual {v1, p4}, Landroid/app/Notification$Builder;->setLargeIcon(Landroid/graphics/Bitmap;)Landroid/app/Notification$Builder;
     :no_bmp
@@ -330,6 +401,13 @@
     # Apply Android 16/17 Live Updates promotion + ProgressStyle + ShortCriticalText
     invoke-static {v1, v3, p6, p7}, Lcom/liquidglass/music/LiveIslandHelper;->applyProgressAndPromotion(Landroid/app/Notification$Builder;Ljava/lang/String;II)V
 
+    # On Xiaomi HyperOS 2/3, also attach miui.focus.param + miui.focus.pics + miui.focus.actions!
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v2
+    if-eqz v2, :after_hyper_island_ext
+    invoke-static {p0, v1, p6, p7}, Lcom/liquidglass/music/VendorIslandHelper;->applyHyperOsSuperIsland(Landroid/content/Context;Landroid/app/Notification$Builder;II)V
+    :after_hyper_island_ext
+
     invoke-virtual {v1}, Landroid/app/Notification$Builder;->build()Landroid/app/Notification;
     move-result-object v2
 
@@ -371,6 +449,38 @@
 .method public static getStatusString(Landroid/content/Context;)Ljava/lang/String;
     .locals 5
     :try_start
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->detectRomFamily()I
+    move-result v0
+    const/4 v1, 0x1
+    if-ne v0, v1, :chk_hyper_st
+    const-string v0, "vivo_native"
+    return-object v0
+
+    :chk_hyper_st
+    const/4 v1, 0x2
+    if-ne v0, v1, :chk_std_st
+    invoke-static {p0}, Lcom/liquidglass/music/VendorIslandHelper;->hasHyperFocusPermission(Landroid/content/Context;)Z
+    move-result v0
+    if-nez v0, :hyper_focus_ok
+    invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->checkSelfPermission()Z
+    move-result v0
+    if-nez v0, :hyper_shizuku_ok
+    invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->isRunning()Z
+    move-result v0
+    if-nez v0, :hyper_need_shizuku
+    const-string v0, "denied"
+    return-object v0
+    :hyper_need_shizuku
+    const-string v0, "shizuku_unauth"
+    return-object v0
+    :hyper_shizuku_ok
+    const-string v0, "hyperos3_shizuku_ready"
+    return-object v0
+    :hyper_focus_ok
+    const-string v0, "hyperos3_ready"
+    return-object v0
+
+    :chk_std_st
     const-string v0, "notification"
     invoke-virtual {p0, v0}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
     move-result-object v0
@@ -415,6 +525,29 @@
     .locals 4
     invoke-virtual {p0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
     move-result-object v0
+
+    # 1. On HyperOS, try Xiaomi Focus Notification / App Perm Editor first if below API 36
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v1
+    if-eqz v1, :try_1
+    :try_miui
+    new-instance v1, Landroid/content/Intent;
+    const-string v2, "android.settings.APP_NOTIFICATION_SETTINGS"
+    invoke-direct {v1, v2}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
+    const-string v2, "android.provider.extra.APP_PACKAGE"
+    invoke-virtual {v1, v2, v0}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
+    const-string v2, "app_package"
+    invoke-virtual {v1, v2, v0}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
+    const/high16 v2, 0x10000000
+    invoke-virtual {v1, v2}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
+    invoke-virtual {p0, v1}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
+    return-void
+    :try_miui_end
+    .catch Ljava/lang/Throwable; {:try_miui .. :try_miui_end} :catch_miui
+    :catch_miui
+    move-exception v1
+
+    # 2. Android 16+ / ColorOS 16 official Fluid Cloud Promoted Ongoing settings page
     :try_1
     new-instance v1, Landroid/content/Intent;
     const-string v2, "android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS"
@@ -428,8 +561,27 @@
     :try_1_end
     .catch Ljava/lang/Throwable; {:try_1 .. :try_1_end} :catch_1
 
+    # 3. ColorOS 14/15 Notification & Fluid Cloud Manager fallback
     :catch_1
     move-exception v1
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isColorOs()Z
+    move-result v1
+    if-eqz v1, :try_2
+    :try_color
+    new-instance v1, Landroid/content/Intent;
+    const-string v2, "com.coloros.notificationmanager.action.NOTIFICATION_SETTINGS"
+    invoke-direct {v1, v2}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
+    const-string v2, "android.provider.extra.APP_PACKAGE"
+    invoke-virtual {v1, v2, v0}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
+    const/high16 v2, 0x10000000
+    invoke-virtual {v1, v2}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
+    invoke-virtual {p0, v1}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
+    return-void
+    :try_color_end
+    .catch Ljava/lang/Throwable; {:try_color .. :try_color_end} :catch_color
+    :catch_color
+    move-exception v1
+
     :try_2
     new-instance v1, Landroid/content/Intent;
     const-string v2, "android.settings.APP_NOTIFICATION_SETTINGS"

@@ -58,6 +58,17 @@
     const-string v2, "\u64ad\u653e\u6a21\u5f0f"
     const v0, 0x7f020003
     invoke-virtual {p0, v1, v2, v0}, Landroid/media/session/PlaybackState$Builder;->addCustomAction(Ljava/lang/String;Ljava/lang/CharSequence;I)Landroid/media/session/PlaybackState$Builder;
+
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isColorOs()Z
+    move-result v0
+    if-eqz v0, :skip_coloros_trans
+    sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->hasColorOsTranslation:Z
+    if-eqz v0, :skip_coloros_trans
+    const-string v1, "io.github.andrealtb.lockscreenlyrics.action.TOGGLE_TRANSLATION"
+    const-string v2, "\u8bd1"
+    const v0, 0x7f020008
+    invoke-virtual {p0, v1, v2, v0}, Landroid/media/session/PlaybackState$Builder;->addCustomAction(Ljava/lang/String;Ljava/lang/CharSequence;I)Landroid/media/session/PlaybackState$Builder;
+    :skip_coloros_trans
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_all
     return-void
@@ -72,6 +83,9 @@
     if-nez v0, :a_ok
     const-string v0, "LGMP"
     :a_ok
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v1
+    if-nez v1, :fallback_album
     sget-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->atomicIslandEnabled:Z
     if-eqz v1, :fallback_album
     sget-object v1, Lcom/liquidglass/music/MediaSessionHelper;->lastLyric:Ljava/lang/String;

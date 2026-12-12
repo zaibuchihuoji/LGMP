@@ -209,3 +209,23 @@
     :done
     return-void
 .end method
+
+.method public onRequestPermissionsResult(I[Ljava/lang/String;[I)V
+    .registers 5
+    invoke-super {p0, p1, p2, p3}, Landroid/app/Activity;->onRequestPermissionsResult(I[Ljava/lang/String;[I)V
+    const/16 v0, 0x3ea
+    if-ne p1, v0, :done
+    if-eqz p3, :done
+    array-length v0, p3
+    if-lez v0, :done
+    const/4 v0, 0x0
+    aget v0, p3, v0
+    if-nez v0, :done
+    const/4 v0, 0x0
+    sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastNotifSig:Ljava/lang/String;
+    const/4 v0, 0x1
+    sput-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->forceFreshAlert:Z
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->postRefreshOnMainLooper()V
+    :done
+    return-void
+.end method
