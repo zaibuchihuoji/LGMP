@@ -182,6 +182,13 @@
     sget-object v3, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
     if-eq v5, v3, :done
     sput-object v5, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
+    const-string v3, "http"
+    invoke-virtual {v0, v3}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+    move-result v3
+    if-eqz v3, :full_refresh_data_uri
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->postNotifOnlyRefreshOnMainLooper()V
+    goto :done
+    :full_refresh_data_uri
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->postRefreshOnMainLooper()V
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_all
