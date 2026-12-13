@@ -1382,19 +1382,11 @@
       touch-action: none;
     }
 
-    /* ==================== Apple iOS 26 UITabBar 独立兄弟节点真光学凸透镜 + 二阶凝胶弹簧引擎 ==================== */
-    /* 架构核心：
-       1. #tab-droplet-lens (栏内层)：静止态为极淡暗晶胶囊 (0.068)，无嵌套 backdrop-filter；按压物化时淡出让位；
-       2. #tab-droplet-real-lens (.bottom-dock-row 独立兄弟层，位于 #bottom-dock 上方)：跳出父级 BackdropRoot，
-          直接对已合成的【磨砂底栏 + Tab图标文字 + 栏外上下溢出的专辑封面】施加 0 模糊纯光学斯涅尔凸透镜折射放大！
-          100% 透明零白雾、零霓虹色环、零文字裁切丢字！ */
-    /* Apple iOS 26 真机三层分离架构：
-       - #bottom-dock 仅作无 BackdropRoot 透明骨架（零 transform / 零 contain / 零 backdrop-filter），绝不截断子级光学采样；
-       - z-index: 1  #bottom-dock-glass-bg：承载底栏磨砂玻璃背景与边框；
-       - z-index: 2  #tab-droplet-lens：静止态柔和暗晶胶囊；
-       - z-index: 3  #tab-droplet-real-lens：真斯涅尔液态玻璃水滴透镜（只折射背景封面与底栏磨砂玻璃，绝不扭曲溶化 Tab 图标文字！）；
-       - z-index: 5  .dock-tab：4 个矢量图标与中文标签悬浮于透镜之上，100% 锐利清晰零畸变！ */
+    /* ==================== Apple iOS 26 UITabBar 真机实测光学与交互架构 ==================== */
+    /* 1. #bottom-dock 本身保持零 BackdropRoot（无 backdrop-filter / transform / contain），
+          让最顶层的兄弟透镜 #tab-droplet-real-lens 能一次性穿透采样【页面背景 + 底栏毛玻璃 + 双色对齐图标文字】！ */
     #bottom-dock.ios-floating-tabbar {
+      display: block !important;
       background: transparent !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
@@ -1411,8 +1403,8 @@
       border-radius: 999px;
       pointer-events: none;
       z-index: 1;
-      will-change: transform;
       transform-origin: 50% 50%;
+      will-change: transform;
     }
 
     #bottom-dock-glass-bg.liquid-glass-bar {
@@ -1427,18 +1419,19 @@
 
     #bottom-dock-glass-bg.liquid-glass-bar::after {
       background: radial-gradient(
-        92px circle at var(--touch-x, 50%) var(--touch-y, 50%),
-        rgba(255, 255, 255, 0.30),
-        rgba(255, 255, 255, 0.06) 56%,
+        88px circle at var(--touch-x, 50%) var(--touch-y, 50%),
+        rgba(255, 255, 255, 0.22),
+        rgba(255, 255, 255, 0.04) 58%,
         transparent 78%
       );
-      transition: opacity 0.24s ease;
+      transition: opacity 0.22s ease;
     }
 
     #bottom-dock.dock-held #bottom-dock-glass-bg::after {
       opacity: 1;
     }
 
+    /* 2. 静止态柔和色调胶囊：按压物化为水滴透镜时平滑淡出至 0，绝不在清澈透镜内留灰底 */
     .tab-liquid-droplet-lens {
       position: absolute;
       top: 4px;
@@ -1472,25 +1465,114 @@
         0 3px 10px rgba(1, 8, 24, 0.28);
     }
 
-    /* 独立兄弟节点真光学水滴凸透镜：对标 Apple iOS 26 真机中空晶莹玻璃环（纯白背景呈清透空心玻璃边框，绝无厚重灰影白贴纸！） */
+    /* 3. 双层 1:1 像素对齐图标文字层（复刻 iOS 26 UITabBar 透镜内外精确分色：镜外纯黑、镜内纯绯红，互补超椭圆遮罩 0 丢字、0 断字、0 脏褐色） */
+    .dock-tabs-resting-track,
+    .dock-tabs-accent-track {
+      position: absolute;
+      inset: 4px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      transform-origin: 50% 50%;
+      will-change: transform;
+    }
+
+    .dock-tabs-resting-track {
+      z-index: 3;
+    }
+
+    .dock-tabs-accent-track {
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    #bottom-dock.lens-ink-split .dock-tabs-resting-track .dock-tab,
+    #bottom-dock.lens-ink-split .dock-tabs-resting-track .dock-tab.active {
+      color: var(--text-main) !important;
+      transition: none !important;
+    }
+
+    body[data-theme="light"] #bottom-dock.lens-ink-split[data-glass-tone="dark"] .dock-tabs-resting-track .dock-tab,
+    body[data-theme="light"] #bottom-dock.lens-ink-split[data-glass-tone="dark"] .dock-tabs-resting-track .dock-tab.active {
+      color: rgba(245, 246, 250, 0.92) !important;
+    }
+
+    #bottom-dock.lens-ink-split .dock-tabs-accent-track {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .dock-tab,
+    .dock-tab-accent-twin {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .dock-tab {
+      color: var(--text-main);
+      cursor: pointer;
+      transition: color 0.16s ease;
+    }
+
+    .dock-tab-accent-twin {
+      color: var(--accent-color);
+      pointer-events: none;
+    }
+
+    .dock-tab-accent-twin span {
+      font-size: 10px;
+      line-height: 1.05;
+      letter-spacing: -0.01em;
+    }
+
+    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"] .dock-tab-accent-twin {
+      color: #ff375f;
+    }
+
+    /* Apple iOS 26 铁律：点击时图标锚定不动（绝不缩小为 0.92x），按住时随整栏 1.036x 同步微浮 */
+    .dock-tab:active {
+      transform: none;
+    }
+
+    .dock-tab.active {
+      color: var(--accent-color);
+    }
+
+    #bottom-dock .dock-tab {
+      transition: color 0.16s ease;
+    }
+
+    /* 4. 顶层兄弟真光学水滴凸透镜 (#tab-droplet-real-lens, z-index: 8)：
+          平顶超椭圆比例 (r=24px on ~81x64px)，纯透明核心无双层黑圈，单道实测 227/255 浅灰晶边 + 柔和向下投影 */
     .tab-droplet-real-lens {
       position: absolute;
       left: 0;
       top: 0;
-      width: 88px;
-      height: 60px;
-      border-radius: 999px;
-      background: transparent;
+      width: 82px;
+      height: 64px;
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.01);
       border: 0;
       box-shadow:
-        0 3px 10px -2px rgba(15, 23, 42, 0.075),
-        0 1px 2.5px rgba(15, 23, 42, 0.045);
+        0 7px 16px -3px rgba(15, 23, 42, 0.085),
+        0 2px 5px -1px rgba(15, 23, 42, 0.04);
       opacity: 0;
       visibility: hidden;
       overflow: hidden;
       pointer-events: none;
-      z-index: 3;
-      transform: translate3d(0px, -2px, 0) scale(0.76, 0.80);
+      z-index: 8;
+      transform: translate3d(0px, -4px, 0) scale(0.78, 0.75);
       transform-origin: 50% 50%;
       will-change: transform, opacity;
       backface-visibility: hidden;
@@ -1506,7 +1588,7 @@
       position: absolute;
       inset: 0;
       border-radius: inherit;
-      background-image: var(--glass-overlay-url, none);
+      background-image: var(--droplet-rim-overlay, none);
       background-size: 100% 100%;
       background-repeat: no-repeat;
       pointer-events: none;
@@ -1516,48 +1598,14 @@
     body[data-theme="light"][data-bottom-glass-tone="dark"] .tab-droplet-real-lens {
       background: rgba(255, 255, 255, 0.02);
       box-shadow:
-        0 5px 14px -2px rgba(0, 0, 0, 0.34),
-        0 1px 3px rgba(0, 0, 0, 0.18);
+        0 8px 18px -3px rgba(0, 0, 0, 0.36),
+        0 2px 6px rgba(0, 0, 0, 0.18);
     }
 
     body[data-theme="navy"] .tab-droplet-real-lens {
-      background: rgba(56, 134, 246, 0.06);
+      background: rgba(56, 134, 246, 0.045);
       box-shadow:
-        0 6px 16px rgba(0, 4, 14, 0.42),
-        0 0 0 0.5px rgba(165, 215, 255, 0.20);
-    }
-
-    .dock-tab {
-      position: relative;
-      z-index: 5;
-      will-change: transform;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--text-main);
-      white-space: nowrap;
-      cursor: pointer;
-      user-select: none;
-      -webkit-user-select: none;
-      transition: color 0.16s ease;
-    }
-
-    /* Apple iOS 26 铁律：Tab 图标绝不在按下时缩小为 0.92x，而是保持锚定，由上方真光学水滴凸透镜折射放大！ */
-    .dock-tab:active {
-      transform: none;
-    }
-
-    .dock-tab.active {
-      color: var(--accent-color);
-    }
-
-    #bottom-dock .dock-tab {
-      transition: color 0.16s ease;
+        0 8px 20px -2px rgba(0, 4, 14, 0.46);
     }
     #bottom-dock .dock-tab span {
       text-shadow: none;
@@ -4991,11 +5039,18 @@
         <feDisplacementMap id="fe-pillsm-dg" in="frosted" in2="fieldMap" scale="30" xChannelSelector="R" yChannelSelector="G" result="disp" />
         <feColorMatrix id="fe-pillsm-sat" in="disp" type="saturate" values="1.52" />
       </filter>
-      <filter id="liquid-droplet-lens" data-base-id="liquid-droplet-lens" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="88" height="60" color-interpolation-filters="sRGB">
-        <feImage id="fe-droplet-field" x="0" y="0" width="88" height="60" preserveAspectRatio="none" result="fieldMap" />
-        <feDisplacementMap id="fe-droplet-dg" in="SourceGraphic" in2="fieldMap" scale="36" xChannelSelector="R" yChannelSelector="G" result="disp" />
+      <filter id="liquid-droplet-lens" data-base-id="liquid-droplet-lens" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="82" height="64" color-interpolation-filters="sRGB">
+        <feImage id="fe-droplet-field" x="0" y="0" width="82" height="64" preserveAspectRatio="none" result="fieldMap" />
+        <feDisplacementMap id="fe-droplet-dr" in="SourceGraphic" in2="fieldMap" scale="13.2" xChannelSelector="R" yChannelSelector="G" result="dispR" />
+        <feDisplacementMap id="fe-droplet-dg" in="SourceGraphic" in2="fieldMap" scale="13.8" xChannelSelector="R" yChannelSelector="G" result="dispG" />
+        <feDisplacementMap id="fe-droplet-db" in="SourceGraphic" in2="fieldMap" scale="14.4" xChannelSelector="R" yChannelSelector="G" result="dispB" />
+        <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chR" />
+        <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chG" />
+        <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="chB" />
+        <feBlend in="chR" in2="chG" mode="screen" result="chRG" />
+        <feBlend in="chRG" in2="chB" mode="screen" result="disp" />
         <feGaussianBlur id="fe-droplet-cblur" in="disp" stdDeviation="0.0" result="soft" />
-        <feColorMatrix id="fe-droplet-sat" in="soft" type="saturate" values="1.14" />
+        <feColorMatrix id="fe-droplet-sat" in="soft" type="saturate" values="1.15" />
       </filter>
       <filter id="liquid-slider-lens" data-base-id="liquid-slider-lens" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="420" height="64" color-interpolation-filters="sRGB">
         <feImage id="fe-slider-field" x="0" y="0" width="398" height="56" preserveAspectRatio="none" result="fieldMap" />
@@ -5518,24 +5573,45 @@
           <nav class="ios-floating-tabbar" id="bottom-dock">
             <div class="bottom-dock-glass-bg liquid-glass-bar" id="bottom-dock-glass-bg" aria-hidden="true"></div>
             <div class="tab-liquid-droplet-lens" id="tab-droplet-lens"></div>
-            <div class="tab-droplet-real-lens" id="tab-droplet-real-lens" aria-hidden="true"></div>
-            <div class="dock-tab active" data-tab-index="0" data-target="view-home">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3L12 3z"/></svg>
-              <span>首页</span>
+            <div class="dock-tabs-resting-track" id="dock-tabs-resting">
+              <div class="dock-tab active" data-tab-index="0" data-target="view-home">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3L12 3z"/></svg>
+                <span>首页</span>
+              </div>
+              <div class="dock-tab" data-tab-index="1" data-target="view-library">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="11" y2="18"/><path d="M18 17V7l4-1v11"/><circle cx="16" cy="17" r="2"/></svg>
+                <span>音乐库</span>
+              </div>
+              <div class="dock-tab" data-tab-index="2" data-target="view-roam">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>漫游</span>
+              </div>
+              <div class="dock-tab" data-tab-index="3" data-target="view-lab">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
+                <span>我的</span>
+              </div>
             </div>
-            <div class="dock-tab" data-tab-index="1" data-target="view-library">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="11" y2="18"/><path d="M18 17V7l4-1v11"/><circle cx="16" cy="17" r="2"/></svg>
-              <span>音乐库</span>
-            </div>
-            <div class="dock-tab" data-tab-index="2" data-target="view-roam">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
-              <span>漫游</span>
-            </div>
-            <div class="dock-tab" data-tab-index="3" data-target="view-lab">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
-              <span>我的</span>
+            <div class="dock-tabs-accent-track" id="dock-tabs-accent" aria-hidden="true">
+              <div class="dock-tab-accent-twin">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3L12 3z"/></svg>
+                <span>首页</span>
+              </div>
+              <div class="dock-tab-accent-twin">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="11" y2="18"/><path d="M18 17V7l4-1v11"/><circle cx="16" cy="17" r="2"/></svg>
+                <span>音乐库</span>
+              </div>
+              <div class="dock-tab-accent-twin">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>漫游</span>
+              </div>
+              <div class="dock-tab-accent-twin">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
+                <span>我的</span>
+              </div>
             </div>
           </nav>
+
+          <div class="tab-droplet-real-lens" id="tab-droplet-real-lens" aria-hidden="true"></div>
 
           <button type="button" class="detached-search-orb liquid-glass-orb" id="detached-search-orb" title="快速搜索" aria-label="快速搜索">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
@@ -5974,8 +6050,8 @@
       }
 
       const _glassPlanesMemo = new Map();
-      function renderGlassHQPlanes(cssW, cssH, cssRadius, isDark, centerMag = 0) {
-        const memoKey = `${cssW}x${cssH}r${cssRadius}_${isDark ? 1 : 0}_m${centerMag.toFixed(3)}`;
+      function renderGlassHQPlanes(cssW, cssH, cssRadius, isDark) {
+        const memoKey = `${cssW}x${cssH}r${cssRadius}_${isDark ? 1 : 0}`;
         if (_glassPlanesMemo.has(memoKey)) return _glassPlanesMemo.get(memoKey);
 
         // Layer 1 & Layer 4: Apple 官方 UI Kit (Depth=30, Refraction=0.7) 18px 宽弯月面超椭圆斯涅尔折射场 + 折射接触阴影内环 (Linear Burn)
@@ -6005,7 +6081,7 @@
         const aa = 1.0 / dpr;
         // 18.0px 宽深超椭圆凸透镜剖面 h(u) = (1 - (1-u)^4)^(1/4) + 斯涅尔折射 (n1=1.0 -> n2=1.52)
         // 因 feGaussianBlur 在前、feDisplacementMap 在后，宽斜率棱边会将柔化后的色彩径向汇聚压缩成极清澈的液态水滴边！
-        const bevelDepth = centerMag > 0.001 ? Math.min(11.5, Math.min(hw, hh) * 0.36) : Math.min(18.0, Math.min(hw, hh) * 0.64);
+        const bevelDepth = Math.min(18.0, Math.min(hw, hh) * 0.64);
         const invBevel = 1.0 / Math.max(4.0, bevelDepth);
 
         // Pass A (1x CSS grid): Convex Squircle Snell's-law fieldMap
@@ -6048,24 +6124,8 @@
             }
 
             const idx1 = (pyIdx * W1 + pxIdx) * 4;
-            if (centerMag > 0.001) {
-              // Apple iOS 26 真机中空晶莹透镜光学场：
-              //   1) 中央通透核 (d < -9px) 保持极温和 1.03x 光学清晰度，绝不把空白背景向内抽吸抹掉相邻 Tab（如音乐库）图标笔画！
-              //   2) 外圈 9px 玻璃棱壁 (-9px <= d <= 0) 呈正弦弯月折射：上下顶底弧冠对底栏边线与专辑封面产生饱满 6.8px 玻璃折射弯折，
-              //      左右侧壁限制在 2.1px 温和波动，滑过文字图标时产生灵动液态波纹而不吞字、不断笔！
-              // 图标与文字位于 z-index:5 透镜上方 100% 免疫畸变，因此透镜可放心施加饱满真实的 iOS 26 斯涅尔弯月折射！
-              const rimU = sat(-dClamped / 11.0);
-              const rimBell = Math.sin(Math.PI * rimU);
-              const coreEnv = sat(-dClamped / 16.0);
-              const coreSmooth = coreEnv * coreEnv * (3.0 - 2.0 * coreEnv);
-              const dxPx = (-px * centerMag * coreSmooth) - (nx * rimBell * 5.2);
-              const dyPx = (-py * centerMag * coreSmooth) - (ny * rimBell * 7.8);
-              fData[idx1] = Math.max(0, Math.min(255, Math.round(128 + (dxPx / 36.0) * 255)));
-              fData[idx1 + 1] = Math.max(0, Math.min(255, Math.round(128 + (dyPx / 36.0) * 255)));
-            } else {
-              fData[idx1] = Math.max(0, Math.min(255, Math.round(128 - nx * edge * 127)));
-              fData[idx1 + 1] = Math.max(0, Math.min(255, Math.round(128 - ny * edge * 127)));
-            }
+            fData[idx1] = Math.max(0, Math.min(255, Math.round(128 - nx * edge * 127)));
+            fData[idx1 + 1] = Math.max(0, Math.min(255, Math.round(128 - ny * edge * 127)));
             fData[idx1 + 2] = 128;
             fData[idx1 + 3] = 255;
           }
@@ -6086,7 +6146,7 @@
             const inDist = Math.min(Math.max(qx, qy), 0);
             const d = outLen + inDist - cr;
             const idx = (pyIdx * W + pxIdx) * 4;
-            if (d > 1.0 || d < (centerMag > 0.001 ? -6.5 : -1.45)) {
+            if (d > 1.0 || d < -1.45) {
               oData[idx + 3] = 0;
               continue;
             }
@@ -6106,66 +6166,17 @@
             const botFacing = Math.max(0, ny);
             const flank = 1.0 - Math.abs(ny);
 
-            if (centerMag > 0.001) {
-              // Apple iOS 26 真机中空玻璃水滴三层棱边（纯白与彩色背景皆显晶莹中空玻璃质感）：
-              //   1) 最外 0.85px 精细玻璃轮廓线 (contour)
-              //   2) 次外 0.7~2.1px 镜面高光脊线 (specular ridge)
-              //   3) 内侧 1.8~5.6px 柔和弯月玻璃壁厚阴影环 (meniscus depth)，向内 >6px 100% 透明！
-              const outerLine = sat((0.92 - within) / aa) * coverage;
-              const specBell = Math.exp(-Math.pow((within - 1.25) / 0.55, 2)) * coverage;
-              const innerWall = Math.exp(-Math.pow((within - 2.85) / 1.35, 2)) * sat((within - 0.8) / 0.8) * coverage;
-
-              let rOut = 0, gOut = 0, bOut = 0, aOut = 0;
-              const blendOver = (sr, sg, sb, sa) => {
-                const a = sat(sa);
-                if (a <= 0.001) return;
-                const inv = 1 - a;
-                const na = a + aOut * inv;
-                if (na > 1e-5) {
-                  rOut = (sr * a + rOut * aOut * inv) / na;
-                  gOut = (sg * a + gOut * aOut * inv) / na;
-                  bOut = (sb * a + bOut * aOut * inv) / na;
-                }
-                aOut = na;
-              };
-
-              if (isDark) {
-                const wallA = innerWall * (0.09 + 0.08 * topFacing + 0.06 * botFacing);
-                blendOver(210, 232, 255, wallA);
-                const specA = specBell * (0.34 + 0.42 * Math.pow(topFacing, 1.5) + 0.28 * Math.pow(botFacing, 1.8));
-                blendOver(245, 250, 255, specA);
-                const edgeA = outerLine * (0.24 + 0.16 * topFacing);
-                blendOver(255, 255, 255, edgeA);
-              } else {
-                const wallA = innerWall * (0.048 + 0.058 * botFacing + 0.028 * topFacing);
-                blendOver(22, 32, 50, wallA);
-                const specA = specBell * (0.42 + 0.54 * Math.pow(topFacing, 1.6) + 0.40 * Math.pow(botFacing, 1.8));
-                blendOver(255, 255, 255, specA);
-                const edgeA = outerLine * (0.125 + 0.055 * botFacing + 0.025 * topFacing);
-                blendOver(24, 34, 52, edgeA);
-              }
-
-              if (aOut < 0.002) {
-                oData[idx + 3] = 0;
-                continue;
-              }
-              oData[idx] = Math.round(rOut);
-              oData[idx + 1] = Math.round(gOut);
-              oData[idx + 2] = Math.round(bOut);
-              oData[idx + 3] = Math.round(sat(aOut) * 255);
-            } else {
-              const rimStroke = sat((1.05 - within) / aa) * coverage;
-              const specFacing = 0.14 * flank + 0.86 * Math.pow(topFacing, 2.0) + 0.44 * Math.pow(botFacing, 2.3);
-              const specAlpha = rimStroke * specFacing * (isDark ? 0.58 : 0.82);
-              if (specAlpha < 0.002) {
-                oData[idx + 3] = 0;
-                continue;
-              }
-              oData[idx] = isDark ? 218 : 255;
-              oData[idx + 1] = isDark ? 236 : 255;
-              oData[idx + 2] = 255;
-              oData[idx + 3] = Math.round(sat(specAlpha) * 255);
+            const rimStroke = sat((1.05 - within) / aa) * coverage;
+            const specFacing = 0.14 * flank + 0.86 * Math.pow(topFacing, 2.0) + 0.44 * Math.pow(botFacing, 2.3);
+            const specAlpha = rimStroke * specFacing * (isDark ? 0.58 : 0.82);
+            if (specAlpha < 0.002) {
+              oData[idx + 3] = 0;
+              continue;
             }
+            oData[idx] = isDark ? 218 : 255;
+            oData[idx + 1] = isDark ? 236 : 255;
+            oData[idx + 2] = 255;
+            oData[idx + 3] = Math.round(sat(specAlpha) * 255);
           }
         }
 
@@ -6200,7 +6211,7 @@
         const isDarkGlass = isThemeNavy || Boolean(opts.navGroup && bottomContainerTone === "dark");
         const mat = opts.forceMaterial || currentGlassMaterial;
 
-        const planes = renderGlassHQPlanes(w, h, opts.radius, isDarkGlass, opts.centerMag || 0);
+        const planes = renderGlassHQPlanes(w, h, opts.radius, isDarkGlass);
 
         const filterEl = document.querySelector(`filter[data-base-id="${filterBaseId}"]`);
         if (filterEl) {
@@ -6233,9 +6244,9 @@
           const satEl = document.getElementById(`fe-${prefix}-sat`);
           if (satEl) {
             if (mat === "pure") {
-              // 拖拽态水滴放大镜与滑块晶珠：Frost=0, Veil=0 纯光学透镜，保持清澈透亮无过度荧光饱和
+              // 拖拽态水滴放大镜与滑块晶珠：Frost=0, Veil=0 纯光学透镜 (Apple Figma Kit: frost 0, refraction 0.8)
               satEl.setAttribute("type", "saturate");
-              satEl.setAttribute("values", opts.pureSaturate ? String(opts.pureSaturate) : "1.22");
+              satEl.setAttribute("values", "1.52");
             } else {
               // Layer 2: Apple 小尺寸 Regular 液态玻璃全表面均质动态范围矩阵（从第 0px 边缘到中心 100% 统一曲线，零内外白芯！）
               // - 默认档 ("clear"): iOS 26 标准高透自适应透镜 (Light: 白1.0->0.99 纯净无痕, 黑0.0->0.24 托起右侧深色封面上的 ▶ ⏭ 按钮, S=1.48 浓郁折光)
@@ -6289,39 +6300,258 @@
         if (_deferredGlassFiltersReady) syncTabDropletRealLensFilter();
       }
 
-      let _dropletLensBoxW = 88;
-      let _dropletLensBoxH = 60;
+      // ==================== 物理级 2x 超采样 3D 斯涅尔凸面超椭圆透镜烘焙器 (bakeDropletMaps) ====================
+      const _dropletBakeCache = new Map();
+      let _dropletLensBoxW = 82;
+      let _dropletLensBoxH = 64;
+      let _dropletCornerR = 24;
+      let _dropletMaskDataUrl = "";
       let _activeDropletFilterId = "liquid-droplet-lens";
+
+      function bakeAppleDropletMaps(cssW, cssH, cssR, isDark) {
+        const key = `${cssW}x${cssH}r${cssR}_${isDark ? 1 : 0}`;
+        if (_dropletBakeCache.has(key)) return _dropletBakeCache.get(key);
+
+        const dpr = 2;
+        const W = Math.max(48, Math.round(cssW * dpr));
+        const H = Math.max(40, Math.round(cssH * dpr));
+        const hw = cssW * 0.5;
+        const hh = cssH * 0.5;
+        const minHalf = Math.min(hw, hh);
+        const rr = Math.min(cssR, minHalf);
+        const bx = hw - rr;
+        const by = hh - rr;
+        const aa = 1.0 / dpr;
+
+        const sdf = (px, py) => {
+          const qx = Math.abs(px) - bx;
+          const qy = Math.abs(py) - by;
+          const ox = qx > 0 ? qx : 0;
+          const oy = qy > 0 ? qy : 0;
+          return Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - rr;
+        };
+
+        // 凸面超椭圆高度剖面 h(u) = (1 - (1 - u)^4)^(1/4)，内缘 C1 平滑汇入平坦中心核（Jacobian > 0 恒成立，零折返、零波浪畸变！）
+        const profH = (u) => {
+          const c = sat(u);
+          return Math.pow(Math.max(0, 1.0 - Math.pow(1.0 - c, 4)), 0.25);
+        };
+
+        const bezel = Math.min(12.5, minHalf * 0.40);
+        const T = 15.5;
+        const baseSlab = 1.4;
+        const eta = 1.0 / 1.50;
+        const refrGain = 0.38;
+        const centerZoom = 0.028; // 中央清澈 1.03x 光学微距抬升，汉字笔画零拥挤
+
+        const dxArr = new Float32Array(W * H);
+        const dyArr = new Float32Array(W * H);
+        let maxD = 0.5;
+
+        const overCvs = document.createElement("canvas");
+        overCvs.width = W; overCvs.height = H;
+        const oCtx = overCvs.getContext("2d");
+        const oImg = oCtx.createImageData(W, H);
+        const oData = oImg.data;
+
+        const maskCvs = document.createElement("canvas");
+        maskCvs.width = W; maskCvs.height = H;
+        const mCtx = maskCvs.getContext("2d");
+        const mImg = mCtx.createImageData(W, H);
+        const mData = mImg.data;
+
+        // 光源方向 -125 deg (左上方迎光 + 右下方 Fresnel 反光)
+        const lightRad = (-125 * Math.PI) / 180;
+        const Lx = Math.cos(lightRad);
+        const Ly = Math.sin(lightRad);
+
+        for (let y = 0; y < H; y++) {
+          const py = ((y + 0.5) / dpr) - hh;
+          for (let x = 0; x < W; x++) {
+            const px = ((x + 0.5) / dpr) - hw;
+            const i = y * W + x;
+            const idx4 = i * 4;
+            const d = sdf(px, py);
+
+            // 1) 互补分色遮罩（内缩 0.55px 严防任何红边溢到玻璃轮廓外）
+            const maskCov = sat(0.5 - (d + 0.55) / aa);
+            if (maskCov > 0.002) {
+              mData[idx4] = 0;
+              mData[idx4 + 1] = 0;
+              mData[idx4 + 2] = 0;
+              mData[idx4 + 3] = Math.round(maskCov * 255);
+            }
+
+            // 2) 3D 斯涅尔单调凸透镜折射场
+            const eps = 0.85;
+            let gx = sdf(px + eps, py) - sdf(px - eps, py);
+            let gy = sdf(px, py + eps) - sdf(px, py - eps);
+            const gl = Math.hypot(gx, gy) || 1.0;
+            gx /= gl; gy /= gl;
+
+            if (d <= 0.6) {
+              const dIn = Math.max(0, -d);
+              const u = dIn / bezel;
+              let hgt = 1.0;
+              let slope = 0.0;
+              if (u < 1.0) {
+                const uc = Math.max(0.003, u);
+                const du = 0.003;
+                const ua = Math.max(0, uc - du);
+                const ub = Math.min(1, uc + du);
+                hgt = profH(uc);
+                const rawSlope = ((profH(ub) - profH(ua)) / (ub - ua)) * (T / bezel);
+                // C1 平滑过渡至平坦中心，彻底杜绝交界环伪影
+                const joinT = sat((uc - 0.66) / 0.34);
+                const joinFade = 1.0 - joinT * joinT * (3.0 - 2.0 * joinT);
+                slope = rawSlope * joinFade;
+              }
+
+              let nx = gx * slope, ny = gy * slope, nz = 1.0;
+              const nl = Math.hypot(nx, ny, nz);
+              nx /= nl; ny /= nl; nz /= nl;
+
+              const cosi = nz;
+              const k2 = 1.0 - eta * eta * (1.0 - cosi * cosi);
+              const c = eta * cosi - Math.sqrt(Math.max(0.0, k2));
+              const rx = c * nx;
+              const ry = c * ny;
+              const rz = -eta + c * nz;
+              const depth = hgt * T + baseSlab;
+
+              let ox = (rx / Math.max(-rz, 0.12)) * depth * refrGain;
+              let oy = (ry / Math.max(-rz, 0.12)) * depth * refrGain;
+
+              // 中央微距光学放大（平滑在边缘归零）
+              const coreW = sat(dIn / (bezel * 0.85));
+              const coreEnv = coreW * coreW * (3.0 - 2.0 * coreW);
+              ox += -px * centerZoom * coreEnv;
+              oy += -py * centerZoom * coreEnv;
+
+              // noInvert 防翻转限幅：保证全表面 Jacobian > 0，文字划过棱边自然拉伸包裹绝不打结
+              const dl = Math.hypot(ox, oy);
+              const lim = Math.max(minHalf - dIn, 0) * 0.72 + 0.5;
+              if (dl > lim) {
+                ox *= lim / dl;
+                oy *= lim / dl;
+              }
+
+              dxArr[i] = ox;
+              dyArr[i] = oy;
+              const absMax = Math.max(Math.abs(ox), Math.abs(oy));
+              if (absMax > maxD) maxD = absMax;
+            }
+
+            // 3) 实测 iOS 26 单边缘晶莹轮廓层（对齐 IMG_7049 实测白底顶边 luma 226/255：外侧 1.15px 独立精细冷灰玻璃线，内侧纯白迎光高光绝不冲淡外轮廓，零内侧双黑线！）
+            if (d <= 1.0 && d >= -3.8) {
+              const within = Math.max(0, -d);
+              const cov = sat(0.5 - d / aa);
+              const ndl = gx * Lx + gy * Ly;
+              const rimLine = sat((1.12 - within) / aa) * cov;
+              const specBand = Math.exp(-Math.max(0, within - 0.95) / 1.15) * sat((within - 0.85) / 0.50) * cov;
+              const dirSpec = Math.pow(Math.max(0, ndl), 2.0) + 0.52 * Math.pow(Math.max(0, -ndl), 2.3);
+
+              if (isDark) {
+                const aSpec = sat(rimLine * (0.24 + 0.54 * Math.max(0, ndl) + 0.26 * Math.max(0, -ndl)) + specBand * dirSpec * 0.44);
+                if (aSpec > 0.002) {
+                  oData[idx4] = 242;
+                  oData[idx4 + 1] = 248;
+                  oData[idx4 + 2] = 255;
+                  oData[idx4 + 3] = Math.round(aSpec * 255);
+                }
+              } else {
+                // 最外 1.12px 为清爽冷灰晶边 (白底合成 luma ~226/255，与 iOS 26 实测完全吻合)，向内紧贴 1.0~2.8px 纯白迎光镜面棱线（白底隐形零双边，彩底清透高光）
+                const edgeA = rimLine * (0.148 + 0.036 * Math.max(0, -ndl));
+                const specA = specBand * (0.36 + 0.60 * dirSpec);
+                const inv = 1.0 - edgeA;
+                const outA = edgeA + specA * inv;
+                if (outA > 0.002) {
+                  oData[idx4] = Math.round((22 * edgeA + 255 * specA * inv) / outA);
+                  oData[idx4 + 1] = Math.round((30 * edgeA + 255 * specA * inv) / outA);
+                  oData[idx4 + 2] = Math.round((46 * edgeA + 255 * specA * inv) / outA);
+                  oData[idx4 + 3] = Math.round(sat(outA) * 255);
+                }
+              }
+            }
+          }
+        }
+
+        const dispCvs = document.createElement("canvas");
+        dispCvs.width = W; dispCvs.height = H;
+        const dCtx = dispCvs.getContext("2d");
+        const dImg = dCtx.createImageData(W, H);
+        const dData = dImg.data;
+        for (let i = 0; i < W * H; i++) {
+          dData[i * 4] = Math.max(0, Math.min(255, Math.round(128 + (dxArr[i] / maxD) * 127)));
+          dData[i * 4 + 1] = Math.max(0, Math.min(255, Math.round(128 + (dyArr[i] / maxD) * 127)));
+          dData[i * 4 + 2] = 128;
+          dData[i * 4 + 3] = 255;
+        }
+        dCtx.putImageData(dImg, 0, 0);
+        oCtx.putImageData(oImg, 0, 0);
+        mCtx.putImageData(mImg, 0, 0);
+
+        const exactScale = (maxD * 2 * 255) / 254;
+        const baked = {
+          dispUrl: dispCvs.toDataURL("image/png"),
+          rimUrl: overCvs.toDataURL("image/png"),
+          maskUrl: maskCvs.toDataURL("image/png"),
+          scale: exactScale
+        };
+        if (_dropletBakeCache.size > 16) _dropletBakeCache.clear();
+        _dropletBakeCache.set(key, baked);
+        return baked;
+      }
+
       function syncTabDropletRealLensFilter() {
         const dockNode = document.getElementById("bottom-dock");
         const realLens = document.getElementById("tab-droplet-real-lens");
-        const dockW = dockNode && dockNode.offsetWidth > 80 ? dockNode.offsetWidth : 294;
+        const dockW = dockNode && dockNode.offsetWidth > 80 ? dockNode.offsetWidth : 266;
         const pillW = Math.max(48, (dockW - 8) / 4);
-        const lensW = Math.round(Math.max(pillW * 1.28, 86));
-        const lensH = 60;
+        const lensW = Math.round(pillW + 16);
+        const lensH = 64;
+        const cornerR = 24;
         _dropletLensBoxW = lensW;
         _dropletLensBoxH = lensH;
+        _dropletCornerR = cornerR;
+
+        const isDarkGlass = (state.theme === "navy") || (dockNode && dockNode.getAttribute("data-glass-tone") === "dark");
+        const baked = bakeAppleDropletMaps(lensW, lensH, cornerR, isDarkGlass);
+        _dropletMaskDataUrl = baked.maskUrl;
+
         if (realLens) {
           realLens.style.width = lensW + "px";
           realLens.style.height = lensH + "px";
+          realLens.style.setProperty("--droplet-rim-overlay", `url("${baked.rimUrl}")`);
         }
-        bindGlassHQFilter("tab-droplet-real-lens", "droplet", "liquid-droplet-lens", "#tab-droplet-real-lens", {
-          radius: 30,
-          refraction: 18,
-          clearCenterBlur: 0.0,
-          clearRimBlur: 0.0,
-          forceMaterial: "pure",
-          pureSaturate: 1.14,
-          centerMag: 0.032,
-          navGroup: true,
-          onlyWhenActive: ".lens-live",
-          fallbackW: lensW,
-          fallbackH: lensH
-        });
-        const dfNode = document.querySelector('filter[data-base-id="liquid-droplet-lens"]') || document.getElementById("liquid-droplet-lens");
-        _activeDropletFilterId = (dfNode && dfNode.id) ? dfNode.id : ("liquid-droplet-lens-v" + glassFilterRevision);
-        const dgEl = document.getElementById("fe-droplet-dg");
-        if (dgEl) dgEl.setAttribute("scale", "36");
+
+        const baseFilter = document.querySelector('filter[data-base-id="liquid-droplet-lens"]') || document.getElementById("liquid-droplet-lens");
+        if (baseFilter) {
+          const newId = "liquid-droplet-lens-v" + glassFilterRevision;
+          baseFilter.id = newId;
+          _activeDropletFilterId = newId;
+          baseFilter.setAttribute("width", String(lensW));
+          baseFilter.setAttribute("height", String(lensH));
+          const feField = document.getElementById("fe-droplet-field");
+          if (feField) {
+            feField.setAttribute("width", String(lensW));
+            feField.setAttribute("height", String(lensH));
+            feField.setAttribute("href", baked.dispUrl);
+            feField.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", baked.dispUrl);
+          }
+          const disp = 0.042;
+          const dr = document.getElementById("fe-droplet-dr");
+          const dg = document.getElementById("fe-droplet-dg");
+          const db = document.getElementById("fe-droplet-db");
+          if (dr) dr.setAttribute("scale", (baked.scale * (1 - disp)).toFixed(3));
+          if (dg) dg.setAttribute("scale", baked.scale.toFixed(3));
+          if (db) db.setAttribute("scale", (baked.scale * (1 + disp)).toFixed(3));
+          if (realLens && realLens.classList.contains("lens-live")) {
+            const u = `url(#${newId})`;
+            realLens.style.backdropFilter = u;
+            realLens.style.webkitBackdropFilter = u;
+          }
+        }
       }
 
       let _deferredGlassFiltersReady = false;
@@ -7699,7 +7929,7 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         }
       }
 
-      // ==================== Apple iOS 26 UITabBar 独立兄弟真光学凸透镜与二阶耦合凝胶弹簧引擎 ====================
+      // ==================== Apple iOS 26 UITabBar 真机 Calm 物理引擎与双层互补分色渲染器 ====================
       const tabSpring = {
         pos: 0,
         vel: 0,
@@ -7720,7 +7950,7 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         dragging: false,
         tapBoost: 0,
         lastTs: 0,
-        dockW: 294,
+        dockW: 266,
         dockH: 56,
         raf: null,
         settleTimer: null
@@ -7743,8 +7973,8 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
       }
 
       function rubberBandTabSlot(rawIdx) {
-        if (rawIdx < 0) return -0.24 * Math.tanh(-rawIdx / 0.56);
-        if (rawIdx > 3) return 3 + 0.24 * Math.tanh((rawIdx - 3) / 0.56);
+        if (rawIdx < 0) return -0.18 * Math.tanh(-rawIdx / 0.48);
+        if (rawIdx > 3) return 3 + 0.18 * Math.tanh((rawIdx - 3) / 0.48);
         return rawIdx;
       }
 
@@ -7754,6 +7984,9 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         if (active) {
           if (typeof ensureDeferredInteractiveGlassFilters === "function" && !_deferredGlassFiltersReady) {
             ensureDeferredInteractiveGlassFilters(false);
+          }
+          if (!_dropletMaskDataUrl) {
+            syncTabDropletRealLensFilter();
           }
           if (!wasLive) {
             realLens.classList.add("lens-live");
@@ -7770,69 +8003,124 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         }
       }
 
+      function applyComplementaryLensInkMasks(dockNode, restTrack, accTrack, active, maskX, maskY, maskW, maskH) {
+        if (!dockNode || !restTrack || !accTrack) return;
+        if (active && _dropletMaskDataUrl) {
+          if (!dockNode.classList.contains("lens-ink-split")) dockNode.classList.add("lens-ink-split");
+          const mUrl = `url("${_dropletMaskDataUrl}")`;
+          if (accTrack._appliedMaskUrl !== mUrl) {
+            accTrack._appliedMaskUrl = mUrl;
+            accTrack.style.webkitMaskImage = mUrl;
+            accTrack.style.maskImage = mUrl;
+            accTrack.style.webkitMaskRepeat = "no-repeat";
+            accTrack.style.maskRepeat = "no-repeat";
+
+            const dualImg = `linear-gradient(#000 0 0), ${mUrl}`;
+            restTrack.style.webkitMaskImage = dualImg;
+            restTrack.style.maskImage = dualImg;
+            restTrack.style.webkitMaskRepeat = "no-repeat, no-repeat";
+            restTrack.style.maskRepeat = "no-repeat, no-repeat";
+            restTrack.style.webkitMaskComposite = "xor";
+            restTrack.style.maskComposite = "exclude";
+          }
+          const posStr = `${maskX.toFixed(2)}px ${maskY.toFixed(2)}px`;
+          const sizeStr = `${maskW.toFixed(2)}px ${maskH.toFixed(2)}px`;
+          accTrack.style.webkitMaskPosition = posStr;
+          accTrack.style.maskPosition = posStr;
+          accTrack.style.webkitMaskSize = sizeStr;
+          accTrack.style.maskSize = sizeStr;
+
+          const restPos = `0px 0px, ${posStr}`;
+          const restSize = `100% 100%, ${sizeStr}`;
+          restTrack.style.webkitMaskPosition = restPos;
+          restTrack.style.maskPosition = restPos;
+          restTrack.style.webkitMaskSize = restSize;
+          restTrack.style.maskSize = restSize;
+        } else if (dockNode.classList.contains("lens-ink-split")) {
+          dockNode.classList.remove("lens-ink-split");
+          accTrack._appliedMaskUrl = "";
+          accTrack.style.webkitMaskImage = "";
+          accTrack.style.maskImage = "";
+          restTrack.style.webkitMaskImage = "";
+          restTrack.style.maskImage = "";
+          restTrack.style.webkitMaskComposite = "";
+          restTrack.style.maskComposite = "";
+        }
+      }
+
       function renderTabDropletOpticalFrame() {
         const restPillEl = dom.tabDropletLens || document.getElementById("tab-droplet-lens");
         if (!restPillEl) return;
         const realLens = document.getElementById("tab-droplet-real-lens");
         const dockNode = document.getElementById("bottom-dock");
+        const dockBgNode = document.getElementById("bottom-dock-glass-bg");
+        const restTrack = document.getElementById("dock-tabs-resting");
+        const accTrack = document.getElementById("dock-tabs-accent");
         const orbNode = document.getElementById("detached-search-orb");
 
         const pos = tabSpring.pos;
         const anchor = tabSpring.anchor;
-        const formClamped = Math.max(0, Math.min(1.14, tabSpring.form));
-        const hOpt = Math.max(0, Math.min(1.08, Math.max(formClamped, tabSpring.tapBoost)));
-        const lensActive = tabSpring.held || tabSpring.dragging || hOpt > 0.018 || Math.abs(pos - tabSpring.target) > 0.008;
+        const formClamped = Math.max(0, Math.min(1.12, tabSpring.form));
+        const hOpt = Math.max(0, Math.min(1.06, Math.max(formClamped, tabSpring.tapBoost)));
+        const lensActive = tabSpring.held || tabSpring.dragging || hOpt > 0.02 || Math.abs(pos - tabSpring.target) > 0.008;
 
-        // 1) 栏内静止态底色胶囊：保留同步锚点 (兼容 Test 4A，0 嵌套 backdrop-filter)，物化为光学透镜时平滑淡出避免灰影 (Kyant0 alpha = 1 - progress)
-        restPillEl.style.transform = `translate3d(${(anchor * 100).toFixed(2)}%, 0, 0) scale(1.000, 1.000)`;
-        const restOpacity = Math.max(0, Math.min(1, 1 - hOpt * 1.25));
-        restPillEl.style.opacity = lensActive ? restOpacity.toFixed(3) : "";
-
-        // 2) 整栏玻璃背景微抬升与二维阻尼顺应（绝不对 #bottom-dock 本身加 transform，保持零 BackdropRoot！）+ 右侧独立搜索球 0.2x 耦合牵引
-        const dockBgNode = document.getElementById("bottom-dock-glass-bg");
-        const barScale = 1 + 0.022 * Math.min(1, formClamped);
+        // 1) 整栏 1.036x 按压膨胀（作用于玻璃底板与两个文字轨道，保持 #bottom-dock 自身 0 transform 零 BackdropRoot！）
+        const barScale = 1 + 0.036 * Math.min(1, formClamped);
         const bx = tabSpring.barX;
         const by = tabSpring.barY;
-        if (dockBgNode) {
-          if (Math.abs(barScale - 1) > 0.0006 || Math.abs(bx) > 0.04 || Math.abs(by) > 0.04) {
-            dockBgNode.style.transform = `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0) scale(${barScale.toFixed(4)})`;
-          } else if (dockBgNode.style.transform) {
-            dockBgNode.style.transform = "";
-          }
-        }
+        const barXf = (Math.abs(barScale - 1) > 0.0006 || Math.abs(bx) > 0.04 || Math.abs(by) > 0.04)
+          ? `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0) scale(${barScale.toFixed(4)})`
+          : "";
+        if (dockBgNode && dockBgNode.style.transform !== barXf) dockBgNode.style.transform = barXf;
+        if (restTrack && restTrack.style.transform !== barXf) restTrack.style.transform = barXf;
+        if (accTrack && accTrack.style.transform !== barXf) accTrack.style.transform = barXf;
+
+        // 2) 栏内静止态色调胶囊：随透镜物化迅速淡出 (sstep 0..0.42)，保证透镜内部 100% 纯净无灰影
+        const fadeT = Math.max(0, Math.min(1, hOpt / 0.42));
+        const restOpacity = 1 - fadeT * fadeT * (3 - 2 * fadeT);
+        restPillEl.style.transform = `translate3d(${(anchor * 100).toFixed(2)}%, 0, 0) scale(1.000, 1.000)`;
+        restPillEl.style.opacity = lensActive ? restOpacity.toFixed(3) : "";
+
+        // 3) 右侧独立搜索球 0.2x 液态耦合牵引
         if (orbNode) {
           const ox = tabSpring.orbX;
           if (Math.abs(ox) > 0.04) {
-            const orbScale = 1 + Math.min(0.025, Math.abs(ox) * 0.006);
+            const orbScale = 1 + Math.min(0.024, Math.abs(ox) * 0.005);
             orbNode.style.transform = `translate3d(${ox.toFixed(2)}px, 0, 0) scale(${orbScale.toFixed(4)})`;
           } else if (orbNode.style.transform) {
             orbNode.style.transform = "";
           }
         }
 
-        // 3) 独立兄弟真光学水滴凸透镜 (#tab-droplet-real-lens)：跳出 #bottom-dock BackdropRoot，对底栏 + 图标 + 专辑封面实施真斯涅尔凸透镜折射！
+        // 4) 顶层真光学水滴凸透镜 + 互补超椭圆分色遮罩同步
         if (realLens) {
           setRealDropletBackdropActive(realLens, lensActive);
           if (lensActive) {
-            const dockW = tabSpring.dockW || (dockNode && dockNode.offsetWidth > 80 ? dockNode.offsetWidth : 294);
+            const dockW = tabSpring.dockW || (dockNode && dockNode.offsetWidth > 80 ? dockNode.offsetWidth : 266);
             const dockH = tabSpring.dockH || 56;
-            const pillW = Math.max(48, (dockW - 8) / 4);
-            const lensW = _dropletLensBoxW || Math.round(Math.max(pillW * 1.28, 86));
-            const lensH = _dropletLensBoxH || 60;
+            const innerW = Math.max(48, dockW - 8);
+            const innerH = Math.max(36, dockH - 8);
+            const pillW = innerW / 4;
+            const lensW = _dropletLensBoxW || Math.round(pillW + 16);
+            const lensH = _dropletLensBoxH || 64;
+            const baseR = _dropletCornerR || 24;
 
             const restRatioX = pillW / lensW;
-            const restRatioY = (dockH - 8) / lensH;
-            const morphT = Math.min(1.10, hOpt);
+            const restRatioY = innerH / lensH;
+            const morphT = Math.min(1.08, hOpt);
             const baseSx = restRatioX + (1 - restRatioX) * morphT;
             const baseSy = restRatioY + (1 - restRatioY) * morphT;
 
+            // 保面积果冻拉伸：sx = 1 + strain, sy = 1 / sqrt(1 + strain) + 端壁挤压
             const overLeft = pos < 0 ? -pos : 0;
             const overRight = pos > 3 ? (pos - 3) : 0;
-            const wallSquashX = Math.min(0.24, overLeft + overRight) * 0.34;
-            const def = Math.max(-0.11, Math.min(0.14, tabSpring.deform));
+            const wallSquashX = Math.min(0.20, overLeft + overRight) * 0.32;
+            const def = Math.max(-0.10, Math.min(0.14, tabSpring.deform));
+            const stretchX = 1 + def;
+            const squashY = 1 / Math.sqrt(Math.max(0.75, stretchX));
 
-            const lensSx = Math.max(0.62, baseSx * (1 + def) * (1 - wallSquashX));
-            const lensSy = Math.max(0.62, baseSy * (1 - def * 0.42) * (1 + wallSquashX * 0.44));
+            const lensSx = Math.max(0.64, baseSx * stretchX * (1 - wallSquashX));
+            const lensSy = Math.max(0.64, baseSy * squashY * (1 + wallSquashX * 0.45));
 
             const slotCenterLocalX = 4 + (pos + 0.5) * pillW;
             const cxRow = dockW * 0.5 + bx + barScale * (slotCenterLocalX - dockW * 0.5);
@@ -7840,40 +8128,26 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
 
             const txPx = cxRow - lensW * 0.5;
             const tyPx = cyRow - lensH * 0.5;
-            const rxFix = 30 / lensSx;
-            const ryFix = 30 / lensSy;
+            const rxFix = baseR / lensSx;
+            const ryFix = baseR / lensSy;
 
-            realLens.style.opacity = Math.max(0, Math.min(1, hOpt * 2.8)).toFixed(3);
+            const opT = Math.max(0, Math.min(1, hOpt / 0.28));
+            realLens.style.opacity = (opT * opT * (3 - 2 * opT)).toFixed(3);
             realLens.style.borderRadius = `${rxFix.toFixed(1)}px / ${ryFix.toFixed(1)}px`;
             realLens.style.transform = `translate3d(${txPx.toFixed(2)}px, ${tyPx.toFixed(2)}px, 0) scale(${lensSx.toFixed(4)}, ${lensSy.toFixed(4)})`;
+
+            // 计算透镜在文字轨道本地坐标系 (inset: 4px, 受 barScale 缩放) 下的精确遮罩包围盒
+            const effW = (lensW * lensSx) / barScale;
+            const effH = (lensH * lensSy) / barScale;
+            const trackCenterX = slotCenterLocalX - 4;
+            const trackCenterY = innerH * 0.5 + (tabSpring.offsetY / barScale);
+            const maskX = trackCenterX - effW * 0.5;
+            const maskY = trackCenterY - effH * 0.5;
+            applyComplementaryLensInkMasks(dockNode, restTrack, accTrack, true, maskX, maskY, effW, effH);
           } else {
             realLens.style.opacity = "0";
+            applyComplementaryLensInkMasks(dockNode, restTrack, accTrack, false, 0, 0, 0, 0);
           }
-        }
-
-        // 4) Tab 颜色随水滴中心连续流淌过渡：每个完整字形平滑渐入 Apple Music 绯红，绝无半黑半红割裂断字！
-        const subTabs = dockNode ? dockNode.querySelectorAll(".dock-tab") : null;
-        const baseTabs = (subTabs && subTabs.length) ? subTabs : document.querySelectorAll(".dock-tab");
-        if (lensActive) {
-          const isDarkTone = (state.theme === "navy") || (dockNode && dockNode.getAttribute("data-glass-tone") === "dark");
-          const baseRGB = state.theme === "navy" ? [232, 242, 255] : (isDarkTone ? [245, 246, 250] : [28, 28, 30]);
-          const accRGB = state.theme === "navy" ? [96, 175, 255] : (isDarkTone ? [255, 55, 95] : [250, 35, 59]);
-          baseTabs.forEach((t, i) => {
-            const dist = Math.abs(i - pos);
-            const u = Math.max(0, Math.min(1, (0.78 - dist) / 0.62));
-            const w = u * u * (3 - 2 * u);
-            const rC = Math.round(baseRGB[0] + (accRGB[0] - baseRGB[0]) * w);
-            const gC = Math.round(baseRGB[1] + (accRGB[1] - baseRGB[1]) * w);
-            const bC = Math.round(baseRGB[2] + (accRGB[2] - baseRGB[2]) * w);
-            t.style.color = `rgb(${rC}, ${gC}, ${bC})`;
-            const tabScale = 1 + 0.065 * w * Math.min(1, hOpt);
-            t.style.transform = `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0) scale(${tabScale.toFixed(4)})`;
-          });
-        } else {
-          baseTabs.forEach((t) => {
-            if (t.style.color) t.style.color = "";
-            if (t.style.transform) t.style.transform = "";
-          });
         }
       }
 
@@ -7901,31 +8175,32 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
 
         const prevVel = tabSpring.vel;
         const dist = Math.abs(tabSpring.target - tabSpring.pos);
-        const posOmega = tabSpring.dragging ? 56 : (tabSpring.held ? 34 : (dist > 1.35 ? 28.5 : 24.5));
-        const posZeta = tabSpring.dragging ? 0.90 : 0.84;
+        const posOmega = tabSpring.dragging ? 62 : (tabSpring.held ? 36 : (dist > 1.35 ? 29.0 : 25.0));
+        const posZeta = tabSpring.dragging ? 0.88 : 0.82;
         const [nextPos, nextVel] = stepDampedSpring(tabSpring.pos, tabSpring.vel, tabSpring.target, posOmega, posZeta, dt);
         tabSpring.pos = nextPos;
         tabSpring.vel = nextVel;
         if (tabSpring.dragging) {
           tabSpring.anchor = nextPos;
+          if (typeof tabSpring.onScrubPos === "function") tabSpring.onScrubPos(nextPos);
         }
 
-        const formOmega = tabSpring.formTarget > tabSpring.form ? 34 : 24;
-        const formZeta = tabSpring.formTarget > tabSpring.form ? 0.64 : 0.96;
+        const formOmega = tabSpring.formTarget > tabSpring.form ? 36 : 24;
+        const formZeta = tabSpring.formTarget > tabSpring.form ? 0.66 : 0.94;
         const [nextForm, nextFormVel] = stepDampedSpring(tabSpring.form, tabSpring.formVel, tabSpring.formTarget, formOmega, formZeta, dt);
         tabSpring.form = nextForm;
         tabSpring.formVel = nextFormVel;
 
         const rawAcc = dt > 0.0005 ? (nextVel - prevVel) / dt : 0;
-        const speedU = Math.abs(nextVel) / 13.0;
+        const speedU = Math.abs(nextVel) / 12.0;
         const alongAcc = (Math.abs(nextVel) > 0.08 ? Math.sign(nextVel) * rawAcc : 0) / 170.0;
-        let deformTarget = 0.10 * Math.tanh(speedU);
+        let deformTarget = 0.11 * Math.tanh(speedU);
         if (alongAcc >= 0) {
           deformTarget += 0.04 * Math.tanh(alongAcc);
         } else {
-          deformTarget += 0.09 * Math.tanh(alongAcc);
+          deformTarget += 0.08 * Math.tanh(alongAcc);
         }
-        const [nextDef, nextDefVel] = stepDampedSpring(tabSpring.deform, tabSpring.deformVel, deformTarget, 30, 0.72, dt);
+        const [nextDef, nextDefVel] = stepDampedSpring(tabSpring.deform, tabSpring.deformVel, deformTarget, 32, 0.72, dt);
         tabSpring.deform = nextDef;
         tabSpring.deformVel = nextDefVel;
 
@@ -7942,10 +8217,10 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
 
         const over = nextPos < 0 ? nextPos : (nextPos > 3 ? nextPos - 3 : 0);
         const holdAmt = Math.max(0, Math.min(1, nextForm));
-        const targetBarX = 5.0 * Math.tanh(over / 0.22) + 1.5 * Math.tanh((nextPos - 1.5) / 1.8) * holdAmt;
-        const targetBarY = tabSpring.held ? tabSpring.targetY * 1.15 : 0;
+        const targetBarX = 4.6 * Math.tanh(over / 0.20) + 1.4 * Math.tanh((nextPos - 1.5) / 1.8) * holdAmt;
+        const targetBarY = tabSpring.held ? tabSpring.targetY * 1.1 : 0;
         const rightPull = nextPos > 2.05 ? Math.tanh((nextPos - 2.05) / 1.05) : 0;
-        const targetOrbX = -3.8 * rightPull * holdAmt - 4.5 * Math.max(0, Math.tanh(over / 0.24));
+        const targetOrbX = -3.6 * rightPull * holdAmt - 4.2 * Math.max(0, Math.tanh(over / 0.22));
         const alphaFollow = 1 - Math.exp(-26 * Math.max(dt, 0.004));
         tabSpring.barX += (targetBarX - tabSpring.barX) * alphaFollow;
         tabSpring.barY += (targetBarY - tabSpring.barY) * alphaFollow;
@@ -9085,7 +9360,9 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         document.querySelectorAll(".dock-tab").forEach((t, i) => {
           t.classList.toggle("active", i === tabIdx);
         });
-        driveTabDropletTo(tabIdx, 1, 1);
+        if (!tabSpring.held && !tabSpring.dragging) {
+          driveTabDropletTo(tabIdx, 1, 1);
+        }
 
         const pages = document.querySelectorAll(".main-tab-page");
         const prevEl = document.getElementById(prevId);
@@ -14180,6 +14457,7 @@ ${state.playbackRate || 1}`;
 
       /* ==================== 9. 交互事件绑定 ==================== */
       function applyTheme() {
+        setTimeout(() => { if (typeof syncTabDropletRealLensFilter === "function" && _deferredGlassFiltersReady) syncTabDropletRealLensFilter(); }, 0);
         state.theme = "light";
         document.body.setAttribute("data-theme", "light");
         const metaTc = document.getElementById("meta-theme-color");
@@ -14675,6 +14953,7 @@ ${state.playbackRate || 1}`;
       });
 
       const dockEl = document.getElementById("bottom-dock");
+      const dockBgTouchEl = document.getElementById("bottom-dock-glass-bg");
       const dropletEl = document.getElementById("tab-droplet-lens");
       const dockTabs = Array.from(document.querySelectorAll(".dock-tab"));
       let dockPointerDown = false;
@@ -14707,6 +14986,47 @@ ${state.playbackRate || 1}`;
         try {
           if (navigator && typeof navigator.vibrate === "function" && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(3);
         } catch (_) {}
+      }
+
+      function syncScrubDetentAtPos(curPos) {
+        if (!dockDragging && !tabSpring.dragging) return;
+        const distFromCurrent = Math.abs(curPos - dockHoverDetentIdx);
+        let hoverIdx = dockHoverDetentIdx;
+        if (distFromCurrent > 0.56) {
+          hoverIdx = Math.max(0, Math.min(3, Math.round(curPos)));
+        }
+        if (hoverIdx !== dockHoverDetentIdx) {
+          dockHoverDetentIdx = hoverIdx;
+          pulseTabDetentHaptic();
+          switchTabInstantWhileScrubbing(hoverIdx);
+        } else {
+          dockTabs.forEach((t, i) => t.classList.toggle("active", i === hoverIdx));
+        }
+      }
+      tabSpring.onScrubPos = syncScrubDetentAtPos;
+
+      function switchTabInstantWhileScrubbing(idx) {
+        const clamped = Math.max(0, Math.min(3, idx));
+        const targetId = MAIN_TAB_IDS[clamped];
+        if (!targetId || state.activeMainTab === targetId) return;
+        if (!state.sheetCollapsed) setSheetState(true);
+        if (typeof closePlaylistDetailPage === "function") closePlaylistDetailPage();
+        if (typeof closeProfileToolsDrawer === "function") closeProfileToolsDrawer();
+        state.activeMainTab = targetId;
+        if (_tabTransitionTimer) {
+          clearTimeout(_tabTransitionTimer);
+          _tabTransitionTimer = null;
+        }
+        const animClasses = ["tab-enter-right", "tab-enter-left", "tab-exit-left", "tab-exit-right"];
+        MAIN_TAB_IDS.forEach((id) => {
+          const p = document.getElementById(id);
+          if (p) {
+            p.classList.remove(...animClasses);
+            p.classList.toggle("active", id === targetId);
+          }
+        });
+        dockTabs.forEach((t, i) => t.classList.toggle("active", i === clamped));
+        requestAnimationFrame(syncAndroidStatusBarStyle);
       }
 
       function snapTabByIndex(idx) {
@@ -14743,13 +15063,20 @@ ${state.playbackRate || 1}`;
         if (r && r.width > 0) {
           tabSpring.dockW = dockEl.offsetWidth > 80 ? dockEl.offsetWidth : r.width;
           tabSpring.dockH = dockEl.offsetHeight > 32 ? dockEl.offsetHeight : (r.height || 56);
-          if (Math.abs(Math.round(((tabSpring.dockW - 8) / 4) * 1.38) - _dropletLensBoxW) >= 2) {
+          const expectedW = Math.round(Math.max(48, (tabSpring.dockW - 8) / 4) + 16);
+          if (Math.abs(expectedW - _dropletLensBoxW) >= 2 || !_dropletMaskDataUrl) {
             syncTabDropletRealLensFilter();
           }
 
           dockEl.classList.add("dock-held", "glass-energized");
-          dockEl.style.setProperty("--touch-x", (e.clientX - r.left).toFixed(1) + "px");
-          dockEl.style.setProperty("--touch-y", ((e.clientY !== undefined ? e.clientY : (r.top + r.height * 0.5)) - r.top).toFixed(1) + "px");
+          const txStr = (e.clientX - r.left).toFixed(1) + "px";
+          const tyStr = ((e.clientY !== undefined ? e.clientY : (r.top + r.height * 0.5)) - r.top).toFixed(1) + "px";
+          dockEl.style.setProperty("--touch-x", txStr);
+          dockEl.style.setProperty("--touch-y", tyStr);
+          if (dockBgTouchEl) {
+            dockBgTouchEl.style.setProperty("--touch-x", txStr);
+            dockBgTouchEl.style.setProperty("--touch-y", tyStr);
+          }
 
           const downRatio = Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width));
           const downIdx = Math.floor(downRatio * 4);
@@ -14760,7 +15087,7 @@ ${state.playbackRate || 1}`;
 
           tabSpring.held = true;
           tabSpring.dragging = false;
-          tabSpring.formTarget = 0.90;
+          tabSpring.formTarget = 0.92;
           tabSpring.targetY = 0;
           if (dockHoldTimer) clearTimeout(dockHoldTimer);
           dockHoldTimer = setTimeout(() => {
@@ -14768,11 +15095,11 @@ ${state.playbackRate || 1}`;
               tabSpring.formTarget = 1.0;
               ensureTabDropletLoop();
             }
-          }, 85);
+          }, 80);
 
           dropletEl.classList.add("pressing");
           dockTabs.forEach((t, i) => t.classList.toggle("active", i === downIdx));
-          driveTabDropletTo(downIdx, 1.24, 1.25, false);
+          driveTabDropletTo(downIdx, 1.18, 1.16, false);
         }
       });
 
@@ -14785,14 +15112,20 @@ ${state.playbackRate || 1}`;
         const dxFromDown = e.clientX - dockDownX;
         const dyFromDown = curY - dockDownY;
 
-        dockEl.style.setProperty("--touch-x", (e.clientX - r.left).toFixed(1) + "px");
-        dockEl.style.setProperty("--touch-y", (curY - r.top).toFixed(1) + "px");
-        tabSpring.targetY = 2.4 * Math.tanh(dyFromDown / 34);
+        const txStr = (e.clientX - r.left).toFixed(1) + "px";
+        const tyStr = (curY - r.top).toFixed(1) + "px";
+        dockEl.style.setProperty("--touch-x", txStr);
+        dockEl.style.setProperty("--touch-y", tyStr);
+        if (dockBgTouchEl) {
+          dockBgTouchEl.style.setProperty("--touch-x", txStr);
+          dockBgTouchEl.style.setProperty("--touch-y", tyStr);
+        }
+        tabSpring.targetY = 2.2 * Math.tanh(dyFromDown / 34);
 
         const rawSlot = computeRawFingerSlot(e.clientX, r);
         const fingerSlot = rubberBandTabSlot(rawSlot);
 
-        if (!dockDragging && Math.abs(dxFromDown) > 3.2) {
+        if (!dockDragging && Math.abs(dxFromDown) > 3.0) {
           dockDragging = true;
           tabSpring.dragging = true;
           tabSpring.formTarget = 1.0;
@@ -14823,17 +15156,12 @@ ${state.playbackRate || 1}`;
           dockLastMoveTs = now;
         }
         const dtDecay = elapsedMs > 0 ? Math.min(0.05, elapsedMs / 1000) : 0;
-        dockGraspOffset *= Math.exp(-28 * dtDecay - Math.abs(dRawSlot) * 2.4);
+        dockGraspOffset *= Math.exp(-30 * dtDecay - Math.abs(dRawSlot) * 2.6);
 
         const targetSlot = rubberBandTabSlot(rawSlot + dockGraspOffset);
-        driveTabDropletTo(targetSlot, 1.24, 1.25, true);
+        driveTabDropletTo(targetSlot, 1.18, 1.16, true);
 
-        const hoverIdx = Math.max(0, Math.min(3, Math.round(tabSpring.pos)));
-        if (hoverIdx !== dockHoverDetentIdx) {
-          dockHoverDetentIdx = hoverIdx;
-          pulseTabDetentHaptic();
-        }
-        dockTabs.forEach((t, i) => t.classList.toggle("active", i === hoverIdx));
+        syncScrubDetentAtPos(tabSpring.pos);
       };
       window.addEventListener("pointermove", onDockPointerMove, { passive: true });
 
@@ -14863,7 +15191,7 @@ ${state.playbackRate || 1}`;
           const releaseVel = idleSinceMove > 80 ? 0 : dockFingerVelSlots;
           if (wasDragging) {
             const rawReleaseSlot = computeRawFingerSlot(e.clientX, r);
-            const projectedSlot = Math.abs(releaseVel) > 2.1 ? (rawReleaseSlot + releaseVel * 0.11) : rawReleaseSlot;
+            const projectedSlot = Math.abs(releaseVel) > 2.0 ? (rawReleaseSlot + releaseVel * 0.11) : rawReleaseSlot;
             finalIdx = Math.max(0, Math.min(3, Math.round(projectedSlot)));
             if (Math.abs(releaseVel) > 0.4) {
               tabSpring.vel = tabSpring.vel * 0.4 + releaseVel * 0.6;
