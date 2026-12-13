@@ -1572,6 +1572,9 @@
       width: 92px;
       height: 58px;
       border-radius: 999px !important;
+      clip-path: inset(0 round 999px);
+      -webkit-clip-path: inset(0 round 999px);
+      isolation: isolate;
       background: transparent;
       border: 0;
       box-shadow:
@@ -1603,7 +1606,6 @@
       pointer-events: none;
       z-index: 1;
       transform-origin: 0 0;
-      will-change: transform;
     }
 
     .dock-tab-mirror-item {
