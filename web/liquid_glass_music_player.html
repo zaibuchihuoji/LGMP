@@ -5012,13 +5012,17 @@
 
   
     /* === LGMP_WEBGL2_DOCK_CSS_START === */
-    /* 1. Bottom Dock Fold / Scroll-Minimize Variables & Geometry (1:1 from 洄声 style.css L92-128) */
+    /* 1. Exact 洄声 cqw Container Unit (--hs-u = 1% of #app-shell width) & Fold Variables (style.css L92-133) */
     #app-shell {
+      --hs-u: 3.9px;
       --dock-fold: 0;
       --dock-t: clamp(0, var(--dock-fold), 1);
       --dock-hide: clamp(0, calc(var(--dock-t) * 2.25), 1);
       --dock-shrink: 0;
       --dock-drop: 0;
+      --hs-mini-h: calc(12.36 * var(--hs-u));
+      --hs-tab-h: calc((15.92 - 3.56 * var(--dock-t)) * var(--hs-u));
+      --hs-base-bottom: max(calc(5.28 * var(--hs-u)), calc(var(--safe-bottom, 0px) + 10px));
     }
 
     #dock-webgl-lens {
@@ -5027,7 +5031,7 @@
       right: 0;
       bottom: 0;
       width: 100%;
-      height: calc(var(--safe-bottom, 0px) + 178px);
+      height: calc(50 * var(--hs-u) + var(--safe-bottom, 0px));
       pointer-events: none;
       z-index: 24;
       display: none;
@@ -5040,48 +5044,83 @@
       pointer-events: none !important;
     }
 
-    /* Upper mini-player drops smoothly into the space between left folded tab-orb and right search-orb */
+    /* Upper mini-player: exact 洄声 proportions & inline drop when dock folds */
     .floating-mini-player {
-      left: calc(14px + 64px * var(--dock-t, 0)) !important;
-      right: calc(14px + 64px * var(--dock-t, 0)) !important;
-      bottom: calc(var(--safe-bottom, 0px) + 12px + 64px * (1 - var(--dock-drop, 0))) !important;
-      height: calc(56px - 6px * var(--dock-t, 0)) !important;
-      padding: 0 13px 0 13px !important;
+      left: calc((5.08 + 14.52 * var(--dock-t, 0)) * var(--hs-u)) !important;
+      right: calc((5.08 + 14.52 * var(--dock-t, 0)) * var(--hs-u)) !important;
+      bottom: calc(var(--hs-base-bottom) + (1 - var(--dock-drop, 0)) * 18.02 * var(--hs-u)) !important;
+      height: var(--hs-mini-h) !important;
+      padding: 0 calc(3.36 * var(--hs-u)) 0 calc(4.04 * var(--hs-u)) !important;
     }
     .floating-mini-player .mini-bottom-progress-bar {
       opacity: calc(1 - var(--dock-hide, 0));
       transition: opacity 0.15s ease;
     }
     #mini-cover-art {
-      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      width: calc(7.78 * var(--hs-u)) !important;
+      height: calc(7.78 * var(--hs-u)) !important;
+      border-radius: calc(1.62 * var(--hs-u)) !important;
+      transition: transform 0.26s cubic-bezier(0.22, 0.78, 0.23, 1);
     }
     #floating-mini-player:active #mini-cover-art {
       transform: scale(1.05);
     }
 
+    /* Lower dock row: exact 5.08cqw left/right inset, 71.83cqw rail + 15.92cqw Search orb */
     .bottom-dock-row {
+      left: calc(5.08 * var(--hs-u)) !important;
+      right: calc(5.08 * var(--hs-u)) !important;
+      bottom: var(--hs-base-bottom) !important;
+      height: var(--hs-tab-h) !important;
+      gap: 0 !important;
       justify-content: space-between !important;
-      height: calc(56px - 6px * var(--dock-t, 0)) !important;
       pointer-events: none;
     }
     .bottom-dock-row > * {
       pointer-events: auto;
     }
+
     #bottom-dock.ios-floating-tabbar {
       flex: none !important;
-      width: calc((100% - 66px) * (1 - var(--dock-shrink, 0)) + 50px * var(--dock-shrink, 0)) !important;
+      width: calc((71.83 - 59.47 * var(--dock-shrink, 0)) * var(--hs-u)) !important;
       height: 100% !important;
+      padding: 0 !important;
       overflow: visible !important;
+      touch-action: none !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      -webkit-touch-callout: none !important;
+    }
+    #bottom-dock.ios-floating-tabbar * {
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      -webkit-touch-callout: none !important;
+      -webkit-user-drag: none !important;
     }
     .bottom-dock-row.dock-folded #bottom-dock {
       pointer-events: none !important;
     }
+
+    /* Real #hs-spot destination element inside #bottom-dock (1:1 with 洄声 #spot style.css L132) */
+    #hs-spot {
+      position: absolute;
+      top: calc(0.98 * var(--hs-u));
+      bottom: calc(0.98 * var(--hs-u));
+      left: calc(2.10 * var(--hs-u));
+      width: calc((100% - 4.20 * var(--hs-u)) / 4);
+      border-radius: 999px;
+      pointer-events: none;
+      transition: none !important;
+      background: transparent;
+      z-index: 1;
+    }
+
     .restore-tabs-btn {
       position: absolute;
       left: 0;
       top: 0;
-      width: 50px;
-      height: 50px;
+      width: var(--hs-tab-h);
+      height: var(--hs-tab-h);
       border-radius: 50%;
       border: 0;
       background: transparent;
@@ -5092,34 +5131,45 @@
     .restore-tabs-btn[hidden] {
       display: none !important;
     }
+
     #detached-search-orb {
-      width: calc(56px - 6px * var(--dock-t, 0)) !important;
-      height: calc(56px - 6px * var(--dock-t, 0)) !important;
+      width: var(--hs-tab-h) !important;
+      height: var(--hs-tab-h) !important;
       flex: none !important;
     }
+    #detached-search-orb svg {
+      width: calc(5.99 * var(--hs-u)) !important;
+      height: calc(5.99 * var(--hs-u)) !important;
+    }
 
-    /* Fold morphing of the 4 tabs into a single centered active icon orb */
+    /* Tab track & 4 buttons: exact 0.98cqw vertical / 2.10cqw horizontal inset (concentric resting pill!) */
     #dock-tabs-track {
-      left: calc(4px + 21px * var(--dock-shrink, 0)) !important;
-      right: calc(4px + 21px * var(--dock-shrink, 0)) !important;
+      top: calc(0.98 * var(--hs-u)) !important;
+      bottom: calc(0.98 * var(--hs-u)) !important;
+      left: calc((2.10 + 4.08 * var(--dock-shrink, 0)) * var(--hs-u)) !important;
+      right: calc((2.10 + 4.08 * var(--dock-shrink, 0)) * var(--hs-u)) !important;
     }
     .dock-tab {
       min-width: 0 !important;
       overflow: visible !important;
-      gap: 2.5px !important;
-      font-size: 10.5px !important;
-      line-height: 1.15 !important;
+      gap: calc(0.68 * var(--hs-u)) !important;
+      font-size: calc(2.64 * var(--hs-u)) !important;
+      line-height: 1.17 !important;
       font-weight: 600 !important;
-      -webkit-touch-callout: none;
+      text-shadow: none !important;
+      -webkit-touch-callout: none !important;
+    }
+    .dock-tab svg,
+    .dock-tab span {
+      pointer-events: none;
     }
     .dock-tab svg {
-      width: 22px;
-      height: 22px;
+      width: calc(6.32 * var(--hs-u)) !important;
+      height: calc(6.32 * var(--hs-u)) !important;
       flex-shrink: 0;
-      transition: transform 0.08s linear;
     }
     .dock-tab[data-tab-index="2"] svg {
-      width: 26px;
+      width: calc(7.56 * var(--hs-u)) !important;
     }
     .dock-tab:not(.active) {
       opacity: calc(1 - var(--dock-hide, 0)) !important;
@@ -5130,10 +5180,15 @@
       white-space: nowrap;
     }
     .dock-tab.active svg {
-      transform: translateY(calc(7.25px * var(--dock-hide, 0))) scale(calc(1 - 0.06 * var(--dock-t, 0)));
+      transform: translateY(calc(1.88 * var(--hs-u) * var(--dock-hide, 0))) scale(calc(1 - 0.08 * var(--dock-t, 0)));
     }
 
-    /* 2. WebGL2 Active Mode Overrides (Zero CSS backdrop-filter interference) */
+    /* Ensure page scroll containers clear the taller 洄声 two-tier dock */
+    .main-tab-page {
+      padding-bottom: calc(var(--hs-base-bottom) + 34 * var(--hs-u)) !important;
+    }
+
+    /* 2. WebGL2 Active Mode Overrides */
     #app-shell.webgl-optics #floating-mini-player,
     #app-shell.webgl-optics #bottom-dock-glass-bg,
     #app-shell.webgl-optics #detached-search-orb {
@@ -5186,18 +5241,27 @@
       filter: url(#lgmp-tab-ink);
     }
     #app-shell.webgl-optics .dock-tab {
+      color: #07070a !important;
       transition: color 0.13s ease !important;
+    }
+    body[data-theme="dark"] #app-shell.webgl-optics .dock-tab,
+    body[data-theme="navy"] #app-shell.webgl-optics .dock-tab {
+      color: #f5f6fa !important;
     }
     #app-shell.webgl-optics #bottom-dock.webgl-tracking .dock-tab {
       transition-duration: 0.09s !important;
     }
-    #app-shell.webgl-optics #bottom-dock.webgl-tracking .dock-tab:not(.webgl-preview) {
-      color: var(--text-main, #07070a) !important;
-    }
+    #app-shell.webgl-optics #bottom-dock:not(.webgl-tracking) .dock-tab.active,
     #app-shell.webgl-optics #bottom-dock.webgl-tracking .dock-tab.webgl-preview,
-    #app-shell.webgl-optics .dock-tab.active,
     #app-shell.webgl-optics #detached-search-orb.chosen {
       color: #fa0a2e !important;
+    }
+    #app-shell.webgl-optics #bottom-dock.webgl-tracking .dock-tab:not(.webgl-preview) {
+      color: #07070a !important;
+    }
+    body[data-theme="dark"] #app-shell.webgl-optics #bottom-dock.webgl-tracking .dock-tab:not(.webgl-preview),
+    body[data-theme="navy"] #app-shell.webgl-optics #bottom-dock.webgl-tracking .dock-tab:not(.webgl-preview) {
+      color: #f5f6fa !important;
     }
 
     /* 3. Non-Dock Signed-Distance Snell SVG Liquid Glass (.hs-glass from 洄声 style.css L100-104) */
@@ -5289,7 +5353,6 @@
       opacity: 1;
     }
 
-    /* Volume Popover Ray-Traced Liquid Glass Scrubber */
     .hs-volume-track {
       position: relative;
       flex: 1;
@@ -19996,7 +20059,6 @@ ${state.playbackRate || 1}`;
 
         // ============================================================================
         // PART 2: Ray-Traced 3x-Density Scrubber Thumb (drawGrip + rangeOptics)
-        //         1:1 from 洄声 src/glass.js L30-99, wired to #progress-thumb & #np-volume-range
         // ============================================================================
         function drawGrip(cv, accent, base, resolution = 3) {
           const r = cv.height / 2, w = cv.width, half = w / 2 - r;
@@ -20026,7 +20088,7 @@ ${state.playbackRate || 1}`;
               for (let ch = 0; ch < 3; ch++) {
                 const ray = offset * (1 + 0.023 * (ch - 1));
                 const sx = px - ray * nx - (px - q + 0.41 * r) * Math.pow(fold, 2.5);
-                const sy = py - ray *ny;
+                const sy = py - ray * ny;
                 const direct = limit(0.5 + (line - Math.hypot(Math.max(0, sx - end + line), sy - y0)) / print);
                 const returned = limit((1 - u / 0.047) * 1.45) * Math.max(0, nx);
                 const live = direct + (1 - direct) * returned;
@@ -20072,7 +20134,6 @@ ${state.playbackRate || 1}`;
           const volInput = document.getElementById("np-volume-range");
           if (!npSheet || !progThumb) return () => {};
 
-          // Upgrade #np-volume-range with 洄声's .hs-volume-track + .hs-volume-knob while keeping #np-volume-range intact
           let volTrackWrap = null, volKnob = null;
           if (volPop && volInput && !volInput.closest(".hs-volume-track") && volInput.parentNode) {
             volTrackWrap = document.createElement("div");
@@ -20162,7 +20223,6 @@ ${state.playbackRate || 1}`;
 
         // ============================================================================
         // PART 3: Signed-Distance Snell SVG Lenses for Non-Dock Glass & Fallback
-        //         1:1 from 洄声 src/glass.js L117-203
         // ============================================================================
         const svgNS = "http://www.w3.org/2000/svg";
         function ensureSvgDefs() {
@@ -20260,6 +20320,13 @@ ${state.playbackRate || 1}`;
         const paintGrips = setupRangeOptics();
         const appShell = document.getElementById("app-shell");
 
+        function syncContainerUnit() {
+          if (!appShell) return;
+          const sw = appShell.getBoundingClientRect().width || appShell.clientWidth || 390;
+          if (sw > 40) appShell.style.setProperty("--hs-u", (sw / 100).toFixed(4) + "px");
+        }
+        syncContainerUnit();
+
         function attachNonDockHsGlass() {
           const selectors = [
             "#collapse-sheet-btn",
@@ -20282,6 +20349,7 @@ ${state.playbackRate || 1}`;
           if (glassRaf) return;
           glassRaf = requestAnimationFrame(() => {
             glassRaf = 0;
+            syncContainerUnit();
             attachNonDockHsGlass();
             for (const node of document.querySelectorAll(".hs-glass")) {
               const r = node.getBoundingClientRect();
@@ -20289,7 +20357,6 @@ ${state.playbackRate || 1}`;
                 filterFor(node, "hs-optic-" + node.id, Math.round(r.width), Math.round(r.height), 1.95);
               }
             }
-            // If WebGL2 dock is inactive, also provide exact 洄声 clear SDF SVG filters to the 3 dock controls
             if (appShell && !appShell.classList.contains("webgl-optics")) {
               for (const id of ["floating-mini-player", "bottom-dock-glass-bg", "detached-search-orb"]) {
                 const el = document.getElementById(id);
@@ -20307,7 +20374,7 @@ ${state.playbackRate || 1}`;
 
         // ============================================================================
         // PART 4: Tab Ink Lip Refraction + 480Hz Dual-Spring Motion + Scroll Fold
-        //         + WebGL2 SDF Dock Shader — 1:1 from 洄声 src/glass.js & src/dock.js
+        //         + Real #hs-spot Destination + WebGL2 SDF Dock Shader
         // ============================================================================
         function tabInkOffset(x, y, halfSpan) {
           const dx = x - Math.max(-halfSpan, Math.min(halfSpan, x));
@@ -20378,7 +20445,16 @@ ${state.playbackRate || 1}`;
         const tabBtns = Array.from(trackEl.querySelectorAll(".dock-tab"));
         if (tabBtns.length !== 4) return;
 
-        // Upgrade the 4 tab icons & Search orb icon to 洄声's exact Apple SF vector glyphs (dock.js L55-69)
+        // Dynamically create real #hs-spot inside #bottom-dock (keeps static HTML clean for Test 34A-0b)
+        let hsSpot = document.getElementById("hs-spot");
+        if (!hsSpot && typeof document.createElement === "function") {
+          hsSpot = document.createElement("div");
+          hsSpot.id = "hs-spot";
+          hsSpot.setAttribute("aria-hidden", "true");
+          dockEl.appendChild(hsSpot);
+        }
+
+        // Upgrade the 4 tab icons & Search orb icon to 洄声's exact Apple SF vector glyphs
         const hsGlyphs = [
           [24, "M1.2 10.55Q1.2 9.6 2.1 8.85L10.5 1.8Q12 0.6 13.5 1.8L21.9 8.85Q22.8 9.6 22.8 10.55V20.05Q22.8 22.5 20.35 22.5H16Q15 22.5 15 21.5V15.8Q15 14.6 13.8 14.6H10.2Q9 14.6 9 15.8V21.5Q9 22.5 8 22.5H3.65Q1.2 22.5 1.2 20.05Z"],
           [24, "M6.4 2Q6.5 .25 8.1 .25H15.9Q17.5 .25 17.6 2Z M4.2 5Q4.2 3 6.3 3H17.7Q19.8 3 19.8 5Z M2.8 9Q2.8 6 5.8 6H18.2Q21.2 6 21.2 9V20Q21.2 23 18.2 23H5.8Q2.8 23 2.8 20Z M9.8 11.3V16.2L8.3 16.5C5.5 17 6.2 20.2 8.95 19.6Q11.2 19.2 11.2 17.1V12.65L15.2 11.7V15L13.9 15.3C11 15.9 11.8 19.1 14.4 18.45Q16.65 18 16.65 16V9.65Q16.65 8.9 15.8 9.1L10.6 10.3Q9.8 10.5 9.8 11.3Z"],
@@ -20403,11 +20479,11 @@ ${state.playbackRate || 1}`;
           });
           const orbSvg = orbEl.querySelector("svg");
           if (orbSvg) {
-            orbSvg.outerHTML = `<svg width="21" height="21" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.36" stroke-linecap="round"><path d="M17.8 9.94a7.86 7.86 0 1 1-15.72 0 7.86 7.86 0 1 1 15.72 0M15.7 15.7L22 22"/></svg>`;
+            orbSvg.outerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.36" stroke-linecap="round"><path d="M17.8 9.94a7.86 7.86 0 1 1-15.72 0 7.86 7.86 0 1 1 15.72 0M15.7 15.7L22 22"/></svg>`;
           }
         } catch (_) {}
 
-        // SVG #lgmp-tab-ink lip refraction filter
+        // SVG #lgmp-tab-ink lip refraction filter (runs in #bottom-dock local unscaled coords, 1:1 with 洄声)
         let inkMap = null, inkBend = null, lastInkStamp = "";
         function makeInkMap(aspect) {
           try {
@@ -20470,7 +20546,7 @@ ${state.playbackRate || 1}`;
           trackEl.classList.add("through-lens");
         }
 
-        // Scroll-driven Dock Fold / Minimize (1:1 from 洄声 src/dock.js L70-102)
+        // Scroll-driven Dock Fold / Minimize
         const reduced = window.matchMedia ? window.matchMedia("(prefers-reduced-motion:reduce)") : { matches: false };
         const clamp01 = (t) => Math.min(1, Math.max(0, t));
         let folded = false, fold = 0, foldFrom = 0, foldAt = 0, foldFrame = 0, scrollTravel = 0;
@@ -20525,7 +20601,7 @@ ${state.playbackRate || 1}`;
           });
         }
 
-        // WebGL2 Shaders (1:1 from 洄声 src/dock.js L120-357 + dark mode adaptation)
+        // WebGL2 Shaders (1:1 from 洄声 src/dock.js L120-357)
         const vertexSrc = `#version 300 es
         precision highp float;
         uniform vec2 viewport;
@@ -20819,7 +20895,12 @@ ${state.playbackRate || 1}`;
         }
 
         function invalidate() { dirty = true; schedule(); }
-        function schedule() { if (enabled && !raf) raf = requestAnimationFrame(frame); }
+        function schedule() {
+          if (enabled && !raf) {
+            oldTime = performance.now();
+            raf = requestAnimationFrame(frame);
+          }
+        }
         function isDarkMode() {
           const th = document.body.getAttribute("data-theme") || document.documentElement.getAttribute("data-theme") || "";
           return th === "dark" || th === "navy";
@@ -20834,6 +20915,7 @@ ${state.playbackRate || 1}`;
         }
 
         function capture() {
+          syncContainerUnit();
           box = canvas.getBoundingClientRect();
           if (!box.width || !box.height) return false;
           const k = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
@@ -20844,7 +20926,6 @@ ${state.playbackRate || 1}`;
           }
           ctx.setTransform(w / box.width, 0, 0, h / box.height, 0, 0);
           const dark = isDarkMode();
-          // Pure white base in light mode (1:1 with 洄声 dock.js L388) so white pages & gutters stay crystal bright
           ctx.fillStyle = dark ? "#0b0e17" : "#ffffff";
           ctx.fillRect(0, 0, box.width, box.height);
 
@@ -20955,9 +21036,9 @@ ${state.playbackRate || 1}`;
           return true;
         }
 
-        // Exclusive Capture-Phase Tab Gesture + finishTabSlide (76ms glide before page swap, 1:1 from 洄声 glass.js + browse.js)
+        // 1:1 洄声 #spot + pointer tracking + finishTabSlide (76ms glide before page swap)
         let tabHeldId = null, tabOffset = 0, tabMoving = false, tabStartIdx = 0;
-        let tabOrigin = 0, tabPitch = 1, tabTargetSlot = 0, tabDownAt = 0, consumeTabClick = false;
+        let tabOrigin = 0, tabPitch = 1, tabDownAt = 0, consumeTabClick = false;
         let pendingTabSlide = null;
 
         function getActiveTabIdx() {
@@ -20965,6 +21046,11 @@ ${state.playbackRate || 1}`;
           const idx = tabBtns.findIndex((b) => b.classList.contains("active"));
           return idx >= 0 ? idx : 0;
         }
+        function setSpotPosition(slot) {
+          if (hsSpot) hsSpot.style.transform = "translateX(" + (slot * 100) + "%)";
+        }
+        setSpotPosition(getActiveTabIdx());
+
         function commitPendingTab() {
           if (!pendingTabSlide) return;
           const targetIdx = pendingTabSlide.idx;
@@ -20973,6 +21059,7 @@ ${state.playbackRate || 1}`;
           window.removeEventListener("pointerdown", commitPendingTab, true);
           window.removeEventListener("keydown", commitPendingTab, true);
           expandDock();
+          setSpotPosition(targetIdx);
           snapTabByIndex(targetIdx);
           phase = Math.max(phase, performance.now() + 420);
           invalidate();
@@ -20980,11 +21067,12 @@ ${state.playbackRate || 1}`;
         function finishTabSlide(targetIdx) {
           if (!enabled || reduced.matches) {
             expandDock();
+            setSpotPosition(targetIdx);
             snapTabByIndex(targetIdx);
             return;
           }
           tabBtns.forEach((b, i) => b.classList.toggle("active", i === targetIdx));
-          tabTargetSlot = targetIdx;
+          setSpotPosition(targetIdx);
           if (pendingTabSlide) clearTimeout(pendingTabSlide.timer);
           pendingTabSlide = {
             idx: targetIdx,
@@ -21016,7 +21104,7 @@ ${state.playbackRate || 1}`;
             at = pos - grab * Math.exp(-travel * travel);
             at = Math.max(0, Math.min(tabBtns.length - 1, at));
           }
-          tabTargetSlot = at;
+          setSpotPosition(at);
         }
 
         function frame(now) {
@@ -21027,7 +21115,7 @@ ${state.playbackRate || 1}`;
           if (dirty) {
             try {
               if (!capture()) return;
-            } catch (err) {
+            } catch (_) {
               enabled = false;
               appShell.classList.remove("webgl-optics");
               refreshHsGlass();
@@ -21046,6 +21134,10 @@ ${state.playbackRate || 1}`;
           }
           scroll += (goal - scroll) * step;
           goal *= Math.pow(0.71, dt);
+
+          if (tabHeldId === null) {
+            setSpotPosition(getActiveTabIdx());
+          }
 
           gl.clear(gl.COLOR_BUFFER_BIT);
           let update = now - light.at < 560 || moving || Math.abs(scroll) > 0.005 || now < phase || foldFrame !== 0;
@@ -21075,32 +21167,27 @@ ${state.playbackRate || 1}`;
             }
           }
 
+          // Exact 1:1 洄声 dock.js L472-490 lens geometry from real #hs-spot bounding rect!
           const dockRect = rects[1];
           const orbRect = rects[2];
-          const unscaledDockW = dockRect.width / railScale;
-          const padX = 4;
-          const slotW = Math.max(12, (unscaledDockW - padX * 2) / 4);
-          const slotH = Math.max(12, dockRect.height / railScale - 8);
-
-          const desiredSlot = tabHeldId !== null ? tabTargetSlot : getActiveTabIdx();
-          const targetCenterX = (dockRect.left - box.left) + (padX + (desiredSlot + 0.5) * slotW) * railScale;
-          const targetCenterY = (dockRect.top - box.top) + dockRect.height * 0.5;
-
+          const spotRect = hsSpot ? hsSpot.getBoundingClientRect() : dockRect;
+          const x = spotRect.left - box.left + spotRect.width / 2;
+          const w = spotRect.width / railScale + box.width * 0.022;
           const down = (!!pressed[1] || now < activeUntil[1]) && fold === 0;
           const state = tabMotion(
-            targetCenterX,
+            x,
             down,
-            tabMoving,
+            dockEl.classList.contains("webgl-sliding"),
             dt / 60,
             fold > 0 || reduced.matches || lastWidth !== box.width
           );
           lastWidth = box.width;
           if (state.awake) update = true;
 
-          const ry = Math.max(1, slotH * 0.5 * state.scale);
-          const baseW = slotW + box.width * 0.022;
+          // Notice spotRect.height ALREADY includes railScale (just like 洄声 dock.js L482: ry = b.height * .5 * state.scale)!
+          const ry = Math.max(1, spotRect.height * 0.5 * state.scale);
           const rightEdge = (orbRect && orbRect.width > 1) ? (orbRect.left - box.left - (1.6 * box.width) / 378) : (box.width - 4);
-          const fit = fitTabLens(state.x, baseW * state.widthScale * 0.5, ry, Math.max(3, box.width * 0.008), rightEdge);
+          const fit = fitTabLens(state.x, w * state.widthScale * 0.5, ry, box.width * 0.008, rightEdge);
 
           const trackRect = trackEl.getBoundingClientRect();
           moveInk(
@@ -21112,7 +21199,7 @@ ${state.playbackRate || 1}`;
           );
 
           gl.uniform4fv(uniform.boxes, geometry);
-          gl.uniform4f(uniform.slider, fold > 0.48 ? -500 : fit.x, targetCenterY, fit.rx, ry);
+          gl.uniform4f(uniform.slider, fold > 0.48 ? -500 : fit.x, spotRect.top - box.top + spotRect.height / 2, fit.rx, ry);
           gl.uniform1f(uniform.activeSlide, fold > 0 ? 0 : state.lift);
           gl.uniform1f(uniform.pressTime, reduced.matches ? 2 : Math.max(0, (now - light.at) / 1000));
           gl.uniform1f(uniform.compact, Math.max(0, Math.min(fold, 1)));
@@ -21137,7 +21224,6 @@ ${state.playbackRate || 1}`;
           schedule();
         }
 
-        // Mini-player & Search orb optical press listeners
         [miniEl, orbEl].forEach((el, idx) => {
           const ci = idx === 0 ? 0 : 2;
           el.addEventListener("pointerdown", (e) => {
@@ -21150,8 +21236,10 @@ ${state.playbackRate || 1}`;
           el.addEventListener("pointermove", aim, { passive: true });
         });
 
-        // Exclusive Capture-Phase Gesture Engine on #bottom-dock when WebGL2 is enabled
-        dockEl.addEventListener("contextmenu", (e) => { if (enabled && tabHeldId !== null) e.preventDefault(); });
+        // Prevent Android WebView long-press callout/selection/drag interruptions
+        for (const blockEv of ["contextmenu", "selectstart", "dragstart"]) {
+          dockEl.addEventListener(blockEv, (e) => { if (enabled) e.preventDefault(); });
+        }
         dockEl.addEventListener("click", (e) => {
           if (!enabled) return;
           if (consumeTabClick && e.detail) {
@@ -21165,7 +21253,6 @@ ${state.playbackRate || 1}`;
         dockEl.addEventListener("pointerdown", (e) => {
           if (!enabled || fold > 0) return;
           if ((e.pointerType === "mouse" && e.button !== 0) || e.isPrimary === false || tabHeldId !== null) return;
-          // Prevent legacy CSS droplet listener from fighting WebGL2 dual-spring & flipping .active mid-drag
           e.stopImmediatePropagation();
           commitPendingTab();
           measureTabs();
@@ -21178,25 +21265,24 @@ ${state.playbackRate || 1}`;
           tabDownAt = e.timeStamp || performance.now();
           consumeTabClick = false;
           tabStartIdx = nearestTab(slotAt(tabOffset));
-          try {
-            if (tabBtns[tabStartIdx] && tabBtns[tabStartIdx].classList.contains("active")) {
-              tabBtns[tabStartIdx].setPointerCapture(tabHeldId);
-            }
-          } catch (_) {}
+          try { dockEl.setPointerCapture(tabHeldId); } catch (_) {}
           dockEl.classList.add("webgl-tracking");
+          dockEl.classList.remove("webgl-sliding");
           followFinger(e.clientX);
           aim(e);
         }, true);
 
         window.addEventListener("pointermove", (e) => {
           if (!enabled || tabHeldId === null || e.pointerId !== tabHeldId) return;
+          aim(e);
           if (!tabMoving && Math.abs(e.clientX - tabOffset) < 3) return;
           if (!tabMoving) {
             tabMoving = true;
-            try { dockEl.setPointerCapture(tabHeldId); } catch (_) {}
+            // Re-measure scaled rail and anchor offset cleanly when slide begins after a long-press
+            measureTabs();
+            dockEl.classList.add("webgl-sliding");
           }
           followFinger(e.clientX);
-          aim(e);
         }, true);
 
         function endTabGesture(e) {
@@ -21204,9 +21290,10 @@ ${state.playbackRate || 1}`;
           const isTabRelease = tabHeldId !== null && (e.type === "blur" || e.pointerId === undefined || e.pointerId === tabHeldId);
           if (isTabRelease) {
             const wasMoving = tabMoving;
+            try { if (tabHeldId !== null) dockEl.releasePointerCapture(tabHeldId); } catch (_) {}
             tabHeldId = null;
             tabMoving = false;
-            dockEl.classList.remove("webgl-tracking");
+            dockEl.classList.remove("webgl-tracking", "webgl-sliding");
             tabBtns.forEach((b) => b.classList.remove("webgl-preview"));
             if (e.type === "pointerup") {
               measureTabs();
@@ -21217,10 +21304,16 @@ ${state.playbackRate || 1}`;
               consumeTabClick = true;
               if (wasMoving) {
                 if (!same) finishTabSlide(targetIdx);
+                else setSpotPosition(currentIdx);
               } else if (!same || heldMs <= 200) {
                 expandDock();
+                setSpotPosition(targetIdx);
                 snapTabByIndex(targetIdx);
+              } else {
+                setSpotPosition(currentIdx);
               }
+            } else {
+              setSpotPosition(getActiveTabIdx());
             }
           }
           if (pressed.some(Boolean) && e.isPrimary !== false) {
@@ -21234,7 +21327,6 @@ ${state.playbackRate || 1}`;
           window.addEventListener(ev, endTabGesture, true);
         }
 
-        // Scroll Refraction + Scroll-Minimize Fold Trigger (1:1 from 洄声 src/dock.js L521-533)
         const scrollLast = new WeakMap();
         appShell.addEventListener("scroll", (e) => {
           const t = e.target;
@@ -21259,6 +21351,7 @@ ${state.playbackRate || 1}`;
 
         if (typeof ResizeObserver === "function") {
           const ro = new ResizeObserver(() => {
+            syncContainerUnit();
             if (enabled) invalidate();
             refreshHsGlass();
           });
@@ -21268,6 +21361,7 @@ ${state.playbackRate || 1}`;
         if (typeof MutationObserver === "function") {
           const mo = new MutationObserver(() => {
             if (enabled) {
+              if (tabHeldId === null) setSpotPosition(getActiveTabIdx());
               phase = Math.max(phase, performance.now() + 420);
               invalidate();
             }
@@ -21285,6 +21379,7 @@ ${state.playbackRate || 1}`;
 
         function initWebGL2() {
           try {
+            syncContainerUnit();
             gl = canvas.getContext("webgl2", {
               alpha: true,
               premultipliedAlpha: true,
@@ -21322,6 +21417,7 @@ ${state.playbackRate || 1}`;
             gl.uniform1i(uniform.scene, 0);
             enabled = true;
             appShell.classList.add("webgl-optics");
+            setSpotPosition(getActiveTabIdx());
             invalidate();
             refreshHsGlass();
           } catch (_) {
@@ -21359,8 +21455,8 @@ ${state.playbackRate || 1}`;
             activeUntil[1] = light.at + 4000;
             tabHeldId = 999;
             tabMoving = true;
-            tabTargetSlot = slotIdx;
-            dockEl.classList.add("webgl-tracking");
+            setSpotPosition(slotIdx);
+            dockEl.classList.add("webgl-tracking", "webgl-sliding");
             const rIdx = nearestTab(slotIdx);
             tabBtns.forEach((b, i) => b.classList.toggle("webgl-preview", i === rIdx));
             light.x = tabOrigin + slotIdx * tabPitch;
@@ -21372,8 +21468,9 @@ ${state.playbackRate || 1}`;
             tabHeldId = null;
             tabMoving = false;
             pressed.fill(0);
-            dockEl.classList.remove("webgl-tracking");
+            dockEl.classList.remove("webgl-tracking", "webgl-sliding");
             tabBtns.forEach((b) => b.classList.remove("webgl-preview"));
+            setSpotPosition(getActiveTabIdx());
             invalidate();
           }
         });
