@@ -294,6 +294,9 @@
     if-nez p0, :has_ctx
     return-void
     :has_ctx
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v1
+    if-nez v1, :chk_cancel_needed
 
     invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
     move-result v1

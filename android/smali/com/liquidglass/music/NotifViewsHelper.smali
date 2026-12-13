@@ -83,7 +83,7 @@
     if-nez v0, :a_ok
     const-string v0, "LGMP"
     :a_ok
-    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->detectRomFamily()I
     move-result v1
     if-nez v1, :fallback_album
     sget-boolean v1, Lcom/liquidglass/music/LiveIslandHelper;->atomicIslandEnabled:Z

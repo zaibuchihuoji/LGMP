@@ -497,6 +497,7 @@
     move-result-object v1
     aput-object v1, v2, v3
     invoke-virtual {v0, p0, v2}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    return-void
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_err
     :catch_err

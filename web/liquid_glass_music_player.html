@@ -7510,9 +7510,9 @@
           try {
             analyserNode = audioCtx.createAnalyser();
             analyserNode.fftSize = 512;
-            analyserNode.minDecibels = -72;
-            analyserNode.maxDecibels = -14;
-            analyserNode.smoothingTimeConstant = 0.50;
+            analyserNode.minDecibels = -82;
+            analyserNode.maxDecibels = -16;
+            analyserNode.smoothingTimeConstant = 0.40;
             analyserFreqBuf = new Uint8Array(analyserNode.frequencyBinCount);
             analyserTimeBuf = new Uint8Array(analyserNode.fftSize);
             masterGain.connect(analyserNode);
@@ -9524,19 +9524,19 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
 
         // ==================== Pass 0: Pure Breathable Porcelain / Midnight Surface ====================
         ctx.globalCompositeOperation = "source-over";
-        ctx.fillStyle = isNavy ? "rgb(5, 14, 32)" : "rgb(246, 245, 240)";
+        ctx.fillStyle = isNavy ? "rgb(5, 14, 32)" : "rgb(245, 245, 247)";
         ctx.fillRect(0, 0, W, H);
 
         // ==================== Pass 1: OriginOS 「弥散光」 Bottom Morning-Mist Base Tide ====================
-        const tideReachY = H * Math.max(0.28, (0.58 - vm * 0.08) - tide * 0.21 - beat * 0.04);
+        const tideReachY = H * Math.max(0.18, (0.62 - vm * 0.08) - tide * 0.30 - beat * 0.07);
         const mistGrad = ctx.createLinearGradient(0, tideReachY, 0, H);
-        const baseAlpha = (isNavy ? 0.34 : 0.20) * (0.45 + tide * 0.58) * viewGain;
+        const baseAlpha = (isNavy ? 0.38 : 0.30) * (0.42 + tide * 0.62) * viewGain;
         const dc = `${cDeep[0]}, ${cDeep[1]}, ${cDeep[2]}`;
         const pc = `${cPrimary[0]}, ${cPrimary[1]}, ${cPrimary[2]}`;
         mistGrad.addColorStop(0, `rgba(${pc}, 0)`);
-        mistGrad.addColorStop(0.42, `rgba(${pc}, ${(baseAlpha * 0.22).toFixed(3)})`);
-        mistGrad.addColorStop(0.76, `rgba(${dc}, ${(baseAlpha * 0.64).toFixed(3)})`);
-        mistGrad.addColorStop(1, `rgba(${dc}, ${Math.min(isNavy ? 0.54 : 0.34, baseAlpha).toFixed(3)})`);
+        mistGrad.addColorStop(0.42, `rgba(${pc}, ${(baseAlpha * 0.38).toFixed(3)})`);
+        mistGrad.addColorStop(0.76, `rgba(${dc}, ${(baseAlpha * 0.72).toFixed(3)})`);
+        mistGrad.addColorStop(1, `rgba(${dc}, ${Math.min(isNavy ? 0.58 : 0.46, baseAlpha).toFixed(3)})`);
         ctx.fillStyle = mistGrad;
         ctx.fillRect(0, tideReachY, W, H - tideReachY);
 
@@ -9546,29 +9546,28 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         const pB = npRhythmEngine.phaseB;
 
         // ==================== Pass 2: OriginOS 「卡片海浪 / 环境光」 Sculpted Asymmetric Dual-Flank Waves ====================
-        // Tighter flank anchoring carves out vivo's signature asymmetric wave crest & breathable center wave valley!
-        const leftX = W * (0.06 + Math.sin(pA * 0.65) * 0.06 + Math.max(0, -slosh) * 0.06);
-        const leftY = H * ((0.90 - vm * 0.07) - leftW * 0.33);
-        const leftRx = W * (0.56 + leftW * 0.16);
-        const leftRy = H * (0.35 + leftW * 0.24 + vm * 0.05);
-        const leftAlpha = (isNavy ? 0.45 : 0.33) * (0.44 + leftW * 0.66) * viewGain;
+        const leftX = W * (0.12 + Math.sin(pA * 0.72) * 0.09 + Math.max(0, -slosh) * 0.09);
+        const leftY = H * ((0.88 - vm * 0.07) - leftW * 0.43);
+        const leftRx = W * (0.58 + leftW * 0.20);
+        const leftRy = H * (0.34 + leftW * 0.28 + vm * 0.05);
+        const leftAlpha = (isNavy ? 0.48 : 0.44) * (0.42 + leftW * 0.70) * viewGain;
         _drawOrientedAmbientWave(
           ctx, leftX, leftY, leftRx, leftRy,
-          -0.30 + slosh * 0.10,
+          -0.32 + slosh * 0.14,
           cPrimary,
-          Math.min(isNavy ? 0.60 : 0.43, leftAlpha)
+          Math.min(isNavy ? 0.64 : 0.56, leftAlpha)
         );
 
-        const rightX = W * (0.94 - Math.cos(pB * 0.62) * 0.06 - Math.max(0, slosh) * 0.06);
-        const rightY = H * ((0.92 - vm * 0.07) - rightW * 0.31);
-        const rightRx = W * (0.55 + rightW * 0.15);
-        const rightRy = H * (0.33 + rightW * 0.23 + vm * 0.05);
-        const rightAlpha = (isNavy ? 0.41 : 0.30) * (0.42 + rightW * 0.66) * viewGain;
+        const rightX = W * (0.88 - Math.cos(pB * 0.68) * 0.09 - Math.max(0, slosh) * 0.09);
+        const rightY = H * ((0.90 - vm * 0.07) - rightW * 0.41);
+        const rightRx = W * (0.57 + rightW * 0.19);
+        const rightRy = H * (0.33 + rightW * 0.27 + vm * 0.05);
+        const rightAlpha = (isNavy ? 0.44 : 0.40) * (0.40 + rightW * 0.70) * viewGain;
         _drawOrientedAmbientWave(
           ctx, rightX, rightY, rightRx, rightRy,
-          0.30 + slosh * 0.10,
+          0.32 + slosh * 0.14,
           cSecondary,
-          Math.min(isNavy ? 0.56 : 0.40, rightAlpha)
+          Math.min(isNavy ? 0.60 : 0.52, rightAlpha)
         );
 
         // Low-slung Liquid S-Crest Bridge across the lower card so the two flank crests connect without flattening the center valley!
@@ -9624,7 +9623,7 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
           npRhythmEngine.lastTs = 0;
           return;
         }
-        if (npRhythmEngine._lastDrawWallMs && (nowMs - npRhythmEngine._lastDrawWallMs) < 31) {
+        if (npRhythmEngine._lastDrawWallMs && (nowMs - npRhythmEngine._lastDrawWallMs) < 15) {
           npRhythmEngine.rafId = requestAnimationFrame(tickNowPlayingRhythm);
           return;
         }
@@ -20895,8 +20894,17 @@ ${state.playbackRate || 1}`;
         }
 
         function invalidate() { dirty = true; schedule(); }
+        function isNowPlayingCoveringDock() {
+          const sheet = document.getElementById("now-playing-sheet");
+          return Boolean(
+            document.hidden ||
+            document.body.classList.contains("np-sheet-fully-open") ||
+            (sheet && !sheet.classList.contains("collapsed"))
+          );
+        }
+
         function schedule() {
-          if (enabled && !raf) {
+          if (enabled && !raf && !isNowPlayingCoveringDock()) {
             oldTime = performance.now();
             raf = requestAnimationFrame(frame);
           }
@@ -21110,8 +21118,7 @@ ${state.playbackRate || 1}`;
         function frame(now) {
           raf = 0;
           if (!enabled) return;
-          const sheet = document.getElementById("now-playing-sheet");
-          if (sheet && !sheet.classList.contains("collapsed") && sheet.classList.contains("expanded")) return;
+          if (isNowPlayingCoveringDock()) return;
           if (dirty) {
             try {
               if (!capture()) return;
@@ -21330,7 +21337,11 @@ ${state.playbackRate || 1}`;
         const scrollLast = new WeakMap();
         appShell.addEventListener("scroll", (e) => {
           const t = e.target;
-          if (t && t.classList && t.classList.contains("main-tab-page")) {
+          if (!t || !t.classList) return;
+          const isMainPage = t.classList.contains("main-tab-page");
+          const isPldScroll = t.id === "playlist-detail-page" || Boolean(t.closest && t.closest("#playlist-detail-page"));
+          if (!isMainPage && !isPldScroll) return;
+          if (isMainPage) {
             const top = Math.max(0, t.scrollTop);
             const prev = scrollLast.has(t) ? scrollLast.get(t) : top;
             const dy = top - prev;
@@ -21344,7 +21355,7 @@ ${state.playbackRate || 1}`;
               if (scrollTravel < -20) expandDock();
             }
           }
-          if (enabled) invalidate();
+          if (enabled && !isNowPlayingCoveringDock()) invalidate();
         }, { passive: true, capture: true });
 
         appShell.addEventListener("load", () => { if (enabled) invalidate(); }, true);
@@ -21359,19 +21370,47 @@ ${state.playbackRate || 1}`;
           ro.observe(canvas);
         }
         if (typeof MutationObserver === "function") {
-          const mo = new MutationObserver(() => {
-            if (enabled) {
-              if (tabHeldId === null) setSpotPosition(getActiveTabIdx());
-              phase = Math.max(phase, performance.now() + 420);
-              invalidate();
+          const npSheetObs = document.getElementById("now-playing-sheet");
+          const mo = new MutationObserver((records) => {
+            let dockChanged = false;
+            let glassChanged = false;
+            for (const rec of records) {
+              const t = rec.target;
+              if (!t || t.nodeType !== 1) continue;
+              if (t === document.body) { dockChanged = true; glassChanged = true; break; }
+              if (t === npSheetObs) {
+                if (!isNowPlayingCoveringDock()) dockChanged = true;
+                glassChanged = true;
+                continue;
+              }
+              if (npSheetObs && npSheetObs.contains(t)) continue;
+              if (t === appShell || t === dockEl || t === trackEl) continue;
+              if (t.classList && t.classList.contains("dock-tab")) {
+                if (tabHeldId === null) setSpotPosition(getActiveTabIdx());
+                dockChanged = true;
+                continue;
+              }
+              dockChanged = true;
             }
-            refreshHsGlass();
+            if (dockChanged && enabled) {
+              if (!isNowPlayingCoveringDock()) {
+                if (tabHeldId === null) setSpotPosition(getActiveTabIdx());
+                phase = Math.max(phase, performance.now() + 420);
+                invalidate();
+              } else {
+                dirty = true;
+              }
+            }
+            if (glassChanged) refreshHsGlass();
           });
-          mo.observe(document.body, { attributes: true, attributeFilter: ["data-theme"] });
-          mo.observe(appShell, { attributes: true, subtree: true, attributeFilter: ["class"] });
+          mo.observe(document.body, { attributes: true, attributeFilter: ["data-theme", "class"] });
+          if (npSheetObs) mo.observe(npSheetObs, { attributes: true, attributeFilter: ["class"] });
           for (const page of appShell.querySelectorAll(".main-tab-page")) {
+            mo.observe(page, { attributes: true, attributeFilter: ["class"] });
             mo.observe(page, { childList: true, subtree: true });
           }
+          const pldObs = document.getElementById("playlist-detail-page");
+          if (pldObs) mo.observe(pldObs, { attributes: true, attributeFilter: ["class"] });
         }
         if (document.fonts && document.fonts.ready) {
           document.fonts.ready.then(() => { if (enabled) invalidate(); refreshHsGlass(); });
