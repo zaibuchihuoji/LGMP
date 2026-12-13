@@ -1388,11 +1388,44 @@
        2. #tab-droplet-real-lens (.bottom-dock-row 独立兄弟层，位于 #bottom-dock 上方)：跳出父级 BackdropRoot，
           直接对已合成的【磨砂底栏 + Tab图标文字 + 栏外上下溢出的专辑封面】施加 0 模糊纯光学斯涅尔凸透镜折射放大！
           100% 透明零白雾、零霓虹色环、零文字裁切丢字！ */
+    /* Apple iOS 26 真机三层分离架构：
+       - #bottom-dock 仅作无 BackdropRoot 透明骨架（零 transform / 零 contain / 零 backdrop-filter），绝不截断子级光学采样；
+       - z-index: 1  #bottom-dock-glass-bg：承载底栏磨砂玻璃背景与边框；
+       - z-index: 2  #tab-droplet-lens：静止态柔和暗晶胶囊；
+       - z-index: 3  #tab-droplet-real-lens：真斯涅尔液态玻璃水滴透镜（只折射背景封面与底栏磨砂玻璃，绝不扭曲溶化 Tab 图标文字！）；
+       - z-index: 5  .dock-tab：4 个矢量图标与中文标签悬浮于透镜之上，100% 锐利清晰零畸变！ */
     #bottom-dock.ios-floating-tabbar {
-      will-change: transform;
+      background: transparent !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+      transform: none !important;
+      will-change: auto !important;
+      contain: none !important;
+      overflow: visible !important;
     }
 
-    #bottom-dock.ios-floating-tabbar::after {
+    .bottom-dock-glass-bg {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      pointer-events: none;
+      z-index: 1;
+      will-change: transform;
+      transform-origin: 50% 50%;
+    }
+
+    #bottom-dock-glass-bg.liquid-glass-bar {
+      background: transparent;
+      backdrop-filter: url(#liquid-tab-lens);
+      -webkit-backdrop-filter: url(#liquid-tab-lens);
+    }
+
+    body[data-theme="navy"] #bottom-dock-glass-bg.liquid-glass-bar {
+      background: rgba(10, 32, 76, 0.10);
+    }
+
+    #bottom-dock-glass-bg.liquid-glass-bar::after {
       background: radial-gradient(
         92px circle at var(--touch-x, 50%) var(--touch-y, 50%),
         rgba(255, 255, 255, 0.30),
@@ -1402,7 +1435,7 @@
       transition: opacity 0.24s ease;
     }
 
-    #bottom-dock.dock-held::after {
+    #bottom-dock.dock-held #bottom-dock-glass-bg::after {
       opacity: 1;
     }
 
@@ -1456,7 +1489,7 @@
       visibility: hidden;
       overflow: hidden;
       pointer-events: none;
-      z-index: 8;
+      z-index: 3;
       transform: translate3d(0px, -2px, 0) scale(0.76, 0.80);
       transform-origin: 50% 50%;
       will-change: transform, opacity;
@@ -1496,7 +1529,8 @@
 
     .dock-tab {
       position: relative;
-      z-index: 3;
+      z-index: 5;
+      will-change: transform;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -3485,7 +3519,7 @@
     }
     .square-card { contain: layout style; backface-visibility: hidden; }
     .floating-bottom-stack { transform: translateZ(0); will-change: transform; }
-    #floating-mini-player, #bottom-dock, #detached-search-orb {
+    #floating-mini-player, #bottom-dock-glass-bg, #detached-search-orb {
       transform: translateZ(0);
       contain: layout style;
     }
@@ -5481,8 +5515,10 @@
 
         <!-- ==================== 图1 & 图3 底部悬浮液态透镜导航栏 + 右侧独立搜索球 ==================== -->
         <div class="bottom-dock-row">
-          <nav class="ios-floating-tabbar liquid-glass-bar" id="bottom-dock">
+          <nav class="ios-floating-tabbar" id="bottom-dock">
+            <div class="bottom-dock-glass-bg liquid-glass-bar" id="bottom-dock-glass-bg" aria-hidden="true"></div>
             <div class="tab-liquid-droplet-lens" id="tab-droplet-lens"></div>
+            <div class="tab-droplet-real-lens" id="tab-droplet-real-lens" aria-hidden="true"></div>
             <div class="dock-tab active" data-tab-index="0" data-target="view-home">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3L12 3z"/></svg>
               <span>首页</span>
@@ -5500,8 +5536,6 @@
               <span>我的</span>
             </div>
           </nav>
-
-          <div class="tab-droplet-real-lens" id="tab-droplet-real-lens" aria-hidden="true"></div>
 
           <button type="button" class="detached-search-orb liquid-glass-orb" id="detached-search-orb" title="快速搜索" aria-label="快速搜索">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
@@ -6019,13 +6053,13 @@
               //   1) 中央通透核 (d < -9px) 保持极温和 1.03x 光学清晰度，绝不把空白背景向内抽吸抹掉相邻 Tab（如音乐库）图标笔画！
               //   2) 外圈 9px 玻璃棱壁 (-9px <= d <= 0) 呈正弦弯月折射：上下顶底弧冠对底栏边线与专辑封面产生饱满 6.8px 玻璃折射弯折，
               //      左右侧壁限制在 2.1px 温和波动，滑过文字图标时产生灵动液态波纹而不吞字、不断笔！
-              const rimU = sat(-dClamped / 6.0);
+              // 图标与文字位于 z-index:5 透镜上方 100% 免疫畸变，因此透镜可放心施加饱满真实的 iOS 26 斯涅尔弯月折射！
+              const rimU = sat(-dClamped / 11.0);
               const rimBell = Math.sin(Math.PI * rimU);
-              const coreEnv = sat((-dClamped - 5.5) / 10.0);
+              const coreEnv = sat(-dClamped / 16.0);
               const coreSmooth = coreEnv * coreEnv * (3.0 - 2.0 * coreEnv);
-              const horizAtten = Math.exp(-(px * px) / (24.0 * 24.0));
-              const dxPx = (-px * centerMag * coreSmooth * horizAtten) - (nx * rimBell * 1.35);
-              const dyPx = (-py * centerMag * coreSmooth) - (ny * rimBell * (1.7 + 2.3 * Math.abs(ny)));
+              const dxPx = (-px * centerMag * coreSmooth) - (nx * rimBell * 5.2);
+              const dyPx = (-py * centerMag * coreSmooth) - (ny * rimBell * 7.8);
               fData[idx1] = Math.max(0, Math.min(255, Math.round(128 + (dxPx / 36.0) * 255)));
               fData[idx1 + 1] = Math.max(0, Math.min(255, Math.round(128 + (dyPx / 36.0) * 255)));
             } else {
@@ -6246,7 +6280,7 @@
         bindGlassHQFilter("floating-mini-player", "mini", "liquid-mini-lens", "#floating-mini-player, #np-volume-popover", {
           radius: 28, refraction: 27, clearCenterBlur: 1.45, clearRimBlur: 0.0, regCenterBlur: 7.2, navGroup: true, fallbackW: 360, fallbackH: 56
         });
-        bindGlassHQFilter("bottom-dock", "tab", "liquid-tab-lens", "#bottom-dock", {
+        bindGlassHQFilter("bottom-dock-glass-bg", "tab", "liquid-tab-lens", "#bottom-dock-glass-bg", {
           radius: 28, refraction: 27, clearCenterBlur: 1.55, clearRimBlur: 0.0, regCenterBlur: 7.5, navGroup: true, fallbackW: 294, fallbackH: 56
         });
         bindGlassHQFilter("detached-search-orb", "orb", "liquid-orb-lens", "#detached-search-orb", {
@@ -7754,15 +7788,16 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         const restOpacity = Math.max(0, Math.min(1, 1 - hOpt * 1.25));
         restPillEl.style.opacity = lensActive ? restOpacity.toFixed(3) : "";
 
-        // 2) 整栏微抬升与二维阻尼顺应 + 右侧独立搜索球 0.2x 液态耦合牵引
-        const barScale = 1 + 0.024 * Math.min(1, formClamped);
+        // 2) 整栏玻璃背景微抬升与二维阻尼顺应（绝不对 #bottom-dock 本身加 transform，保持零 BackdropRoot！）+ 右侧独立搜索球 0.2x 耦合牵引
+        const dockBgNode = document.getElementById("bottom-dock-glass-bg");
+        const barScale = 1 + 0.022 * Math.min(1, formClamped);
         const bx = tabSpring.barX;
         const by = tabSpring.barY;
-        if (dockNode) {
+        if (dockBgNode) {
           if (Math.abs(barScale - 1) > 0.0006 || Math.abs(bx) > 0.04 || Math.abs(by) > 0.04) {
-            dockNode.style.transform = `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0) scale(${barScale.toFixed(4)})`;
-          } else if (dockNode.style.transform) {
-            dockNode.style.transform = "";
+            dockBgNode.style.transform = `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0) scale(${barScale.toFixed(4)})`;
+          } else if (dockBgNode.style.transform) {
+            dockBgNode.style.transform = "";
           }
         }
         if (orbNode) {
@@ -7831,10 +7866,13 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
             const gC = Math.round(baseRGB[1] + (accRGB[1] - baseRGB[1]) * w);
             const bC = Math.round(baseRGB[2] + (accRGB[2] - baseRGB[2]) * w);
             t.style.color = `rgb(${rC}, ${gC}, ${bC})`;
+            const tabScale = 1 + 0.065 * w * Math.min(1, hOpt);
+            t.style.transform = `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0) scale(${tabScale.toFixed(4)})`;
           });
         } else {
           baseTabs.forEach((t) => {
             if (t.style.color) t.style.color = "";
+            if (t.style.transform) t.style.transform = "";
           });
         }
       }
