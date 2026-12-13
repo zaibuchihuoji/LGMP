@@ -5010,6 +5010,96 @@
       border-color: rgba(250, 35, 59, 0.22);
     }
 
+  
+    /* === LGMP_WEBGL2_DOCK_CSS_START === */
+    #dock-webgl-lens {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: calc(var(--safe-bottom, 0px) + 174px);
+      pointer-events: none;
+      z-index: 24;
+      display: none;
+    }
+    #app-shell.webgl-optics #dock-webgl-lens {
+      display: block;
+    }
+    #app-shell.webgl-optics .bottom-chrome-scrim {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    #app-shell.webgl-optics #floating-mini-player,
+    #app-shell.webgl-optics #bottom-dock-glass-bg,
+    #app-shell.webgl-optics #detached-search-orb {
+      background: transparent !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+      border-color: transparent !important;
+    }
+    #app-shell.webgl-optics #floating-mini-player::before,
+    #app-shell.webgl-optics #floating-mini-player::after,
+    #app-shell.webgl-optics #bottom-dock-glass-bg::before,
+    #app-shell.webgl-optics #bottom-dock-glass-bg::after,
+    #app-shell.webgl-optics #detached-search-orb::before,
+    #app-shell.webgl-optics #detached-search-orb::after {
+      display: none !important;
+      content: none !important;
+    }
+    #app-shell.webgl-optics #tab-droplet-lens,
+    #app-shell.webgl-optics #tab-droplet-real-lens,
+    #app-shell.webgl-optics #tab-orb-fusion-neck {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    #app-shell.webgl-optics #bottom-dock {
+      transform: scale(var(--webgl-rail-scale, 1)) !important;
+      transform-origin: center center !important;
+      transition: none !important;
+    }
+    #app-shell.webgl-optics #detached-search-orb {
+      transform: scale(var(--webgl-orb-scale, 1)) !important;
+      transform-origin: center center !important;
+      transition: color 0.13s ease !important;
+    }
+    #app-shell.webgl-optics #floating-mini-player {
+      transform: scale(var(--webgl-mini-scale, 1)) !important;
+      transform-origin: center center !important;
+      transition: none !important;
+    }
+    #app-shell.webgl-optics #dock-tabs-track {
+      -webkit-mask-image: none !important;
+      mask-image: none !important;
+      -webkit-mask-composite: initial !important;
+      mask-composite: initial !important;
+    }
+    #app-shell.webgl-optics #dock-tabs-track.through-lens {
+      filter: url(#lgmp-tab-ink);
+    }
+    #app-shell.webgl-optics .dock-tab {
+      transition: color 0.12s ease !important;
+      opacity: 1 !important;
+      transform: none !important;
+    }
+    #app-shell.webgl-optics #bottom-dock.webgl-tracking .dock-tab {
+      transition-duration: 0.08s !important;
+    }
+    #app-shell.webgl-optics #bottom-dock.webgl-tracking .dock-tab:not(.webgl-preview) {
+      color: var(--text-primary, #07070a) !important;
+    }
+    #app-shell.webgl-optics #bottom-dock.webgl-tracking .dock-tab.webgl-preview {
+      color: var(--accent, #fa233b) !important;
+    }
+    #app-shell.webgl-optics .dock-tab.active {
+      color: var(--accent, #fa233b) !important;
+    }
+    /* === LGMP_WEBGL2_DOCK_CSS_END === */
+
   </style>
 </head>
 <body data-theme="light">
@@ -5596,6 +5686,8 @@
         </section>
 
         <div class="bottom-chrome-scrim" aria-hidden="true"></div>
+
+        <canvas id="dock-webgl-lens" class="dock-webgl-lens" aria-hidden="true"></canvas>
 
         <div class="floating-mini-player liquid-glass-bar" id="floating-mini-player" title="点击展开图2同款全屏播放页">
           <div class="mini-square-thumb" id="mini-cover-art"></div>
@@ -19614,7 +19706,962 @@ ${state.playbackRate || 1}`;
         syncNeteaseFeaturedArtists(false);
       }, 480);
       setSheetState(true, "cover");
+
+      /* === LGMP_WEBGL2_DOCK_JS_START === */
+  (function initLGMPWebGL2LiquidGlassDock() {
+    "use strict";
+
+    // 1. Optical curvature profiles (calibrated to iOS 26 UITabBar Liquid Glass)
+    const LensProfile = (() => {
+      const bar = (v) => {
+        const t = Math.min(1, Math.max(0, (v - 0.22) / 0.22));
+        return 0.49 * Math.exp(-v / 0.036) + 0.275 * Math.exp(-v / 0.106) * (1 - t * t * (3 - 2 * t));
+      };
+      const glsl = `
+      float bar(float v){
+        return .49*exp(-v/.036)+.275*exp(-v/.106)*(1.-smoothstep(.22,.44,v));
+      }`;
+      return { bar, glsl };
+    })();
+
+    // 2. Dual independent springs (center + press) with 480Hz sub-step integration.
+    //    Speed/reversals NEVER deform the pressed glass shape; release settles center
+    //    first while keeping the lifted optical rim active across the page swap.
+    function createTabMotion() {
+      const center = { p: 0, v: 0 };
+      const press = { p: 0, v: 0 };
+      let ready = false;
+      function follow(a, goal, omega, damping, dt) {
+        a.v += ((goal - a.p) * omega * omega - 2 * damping * omega * a.v) * dt;
+        a.p += a.v * dt;
+      }
+      return function advance(x, held, dragging, seconds, snap) {
+        if (!ready || snap) {
+          center.p = x;
+          center.v = press.p = press.v = 0;
+          ready = !snap;
+        }
+        if (snap) return { x, scale: 1, widthScale: 1, lift: 0, awake: false };
+        const steps = Math.max(1, Math.ceil(seconds * 480));
+        const dt = seconds / steps;
+        for (let n = 0; n < steps; n++) {
+          follow(center, x, dragging ? 125 : 36, dragging ? 0.98 : 0.90, dt);
+          follow(press, +held, held ? 34 : 14.5, held ? 0.67 : 0.80, dt);
+        }
+        const moving = Math.abs(center.p - x) > 0.01 || Math.abs(center.v) > 0.1;
+        const lifting = Math.abs(press.p - (+held)) > 0.0008 || Math.abs(press.v) > 0.03;
+        if (!moving) { center.p = x; center.v = 0; }
+        if (!lifting) { press.p = +held; press.v = 0; }
+        const height = Math.max(0, Math.min(1, press.p));
+        return {
+          x: center.p,
+          scale: 1 + 0.267 * press.p,
+          widthScale: 1 + 0.247 * press.p,
+          lift: 1 - Math.pow(1 - height, 3),
+          awake: moving || lifting
+        };
+      };
+    }
+
+    // Constrain lens center at rail endpoints without ever squeezing its radius or colliding with Search orb.
+    function fitTabLens(x, rx, ry, left, right) {
+      rx = Math.max(ry, rx);
+      return { x: Math.max(left + rx, Math.min(right - rx, x)), rx };
+    }
+
+    // Outer tab rail expands ~4.8% around center when pressed without touching Search orb.
+    function tabRailScale(pressure) {
+      return 1 + 0.048 * Math.min(1.04, Math.max(0, pressure));
+    }
+
+    // Subtle lip refraction for live DOM tab icons; smaller travel on lower half so Chinese labels stay crisp.
+    function tabInkOffset(x, y, halfSpan) {
+      const dx = x - Math.max(-halfSpan, Math.min(halfSpan, x));
+      const r = Math.hypot(dx, y);
+      const depth = 1 - r;
+      if (depth <= 0 || depth >= 0.32) return [0, 0];
+      const t = depth < 0.112 ? depth / 0.112 : (0.32 - depth) / 0.208;
+      const nx = dx / r, ny = y / r;
+      const weight = t * t * (3 - 2 * t) * Math.min(1, Math.abs(nx) * 1.38);
+      const label = Math.max(0, Math.min(1, ny * 5));
+      return [-nx * weight * (0.038 - 0.021 * label), -ny * weight * (0.136 - 0.103 * label)];
+    }
+
+    // Expose pure math/motion helpers for automated verification
+    window.__LGMPDockMotionCore = { LensProfile, createTabMotion, fitTabLens, tabRailScale, tabInkOffset };
+
+    const appShell = document.getElementById("app-shell");
+    const canvas = document.getElementById("dock-webgl-lens");
+    const miniEl = document.getElementById("floating-mini-player");
+    const dockEl = document.getElementById("bottom-dock");
+    const orbEl = document.getElementById("detached-search-orb");
+    const trackEl = document.getElementById("dock-tabs-track");
+    if (!appShell || !canvas || !miniEl || !dockEl || !orbEl || !trackEl) return;
+
+    const controls = [miniEl, dockEl, orbEl];
+    const tabBtns = Array.from(trackEl.querySelectorAll(".dock-tab"));
+    if (tabBtns.length !== 4) return;
+
+    // 3. SVG #lgmp-tab-ink lip refraction filter (live DOM stays sharp, curved ends bend slightly)
+    const svgNS = "http://www.w3.org/2000/svg";
+    let inkMap = null, inkBend = null, lastInkStamp = "";
+    function ensureInkSvgDefs() {
+      let svg = document.getElementById("lgmp-webgl-svg-defs");
+      if (!svg) {
+        svg = document.createElementNS(svgNS, "svg");
+        svg.setAttribute("id", "lgmp-webgl-svg-defs");
+        svg.setAttribute("aria-hidden", "true");
+        svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;";
+        const defs = document.createElementNS(svgNS, "defs");
+        svg.appendChild(defs);
+        document.body.appendChild(svg);
+      }
+      return svg.firstElementChild;
+    }
+    function makeInkMap(aspect) {
+      try {
+        const cv = document.createElement("canvas");
+        const h = (cv.height = 192);
+        const w = (cv.width = Math.max(h + 2, Math.round(h * aspect)));
+        const ctx = cv.getContext("2d");
+        if (!ctx) return;
+        const img = ctx.createImageData(w, h);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const [u, v] = tabInkOffset((2 * x + 1 - w) / h, (2 * y + 1 - h) / h, aspect - 1);
+            const k = 4 * (y * w + x);
+            img.data[k] = 127.5 + (127.5 * u) / 0.18;
+            img.data[k + 1] = 127.5 + (127.5 * v) / 0.18;
+            img.data[k + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        const defs = ensureInkSvgDefs();
+        const old = document.getElementById("lgmp-tab-ink");
+        if (old) old.remove();
+        const mk = (tag, attrs) => {
+          const el = document.createElementNS(svgNS, tag);
+          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+          return el;
+        };
+        const f = mk("filter", {
+          id: "lgmp-tab-ink",
+          x: "0", y: "0", width: "100%", height: "100%",
+          primitiveUnits: "userSpaceOnUse",
+          "color-interpolation-filters": "sRGB"
+        });
+        inkMap = mk("feImage", { href: cv.toDataURL(), preserveAspectRatio: "none", result: "lip" });
+        inkBend = mk("feDisplacementMap", {
+          in: "SourceGraphic", in2: "offsets",
+          xChannelSelector: "R", yChannelSelector: "G", scale: "0"
+        });
+        inkBend.setAttribute("x", "0");
+        inkBend.setAttribute("y", "0");
+        inkBend.setAttribute("width", "100%");
+        inkBend.setAttribute("height", "100%");
+        f.append(
+          mk("feFlood", { x: "0", y: "0", width: "100%", height: "100%", "flood-color": "#808000", result: "neutral" }),
+          inkMap,
+          mk("feComposite", { x: "0", y: "0", width: "100%", height: "100%", in: "lip", in2: "neutral", operator: "over", result: "offsets" }),
+          inkBend
+        );
+        defs.appendChild(f);
+      } catch (_) {}
+    }
+    function moveInk(cx, cy, rx, ry, lift) {
+      if (!inkMap && rx > ry && ry > 1) makeInkMap(rx / ry);
+      if (!inkMap || lift < 0.02) {
+        trackEl.classList.remove("through-lens");
+        lastInkStamp = "";
+        return;
+      }
+      const stamp = [cx.toFixed(1), cy.toFixed(1), rx.toFixed(1), ry.toFixed(1), lift.toFixed(2)].join("/");
+      if (stamp === lastInkStamp) return;
+      lastInkStamp = stamp;
+      inkMap.setAttribute("x", cx - rx);
+      inkMap.setAttribute("y", cy - ry);
+      inkMap.setAttribute("width", 2 * rx);
+      inkMap.setAttribute("height", 2 * ry);
+      inkBend.setAttribute("scale", 0.16 * ry * lift);
+      trackEl.classList.add("through-lens");
+    }
+
+    // 4. WebGL2 SDF Fragment Shader (supports Light & Dark mode seamlessly)
+    const vertexSrc = `#version 300 es
+    precision highp float;
+    uniform vec2 viewport;
+    out vec2 p;
+    void main(){
+      vec2 v=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
+      gl_Position=vec4(v*2.-1.,0.,1.);
+      p=vec2(v.x,1.-v.y)*viewport;
+    }`;
+
+    const fragmentSrc = `#version 300 es
+    precision highp float;
+    uniform sampler2D scene;
+    uniform vec2 viewport,light;
+    uniform vec4 boxes[3],slider;
+    uniform vec3 touch;
+    uniform float speed,activeSlide,compact,detailLevel,pressTime,hover,darkMode;
+    in vec2 p;
+    out vec4 color;
+    float lum(vec3 v){return dot(v,vec3(.213,.715,.072));}
+    vec2 cap(vec2 d,vec2 size){
+      float span=max(size.x-size.y,0.);
+      return d-vec2(clamp(d.x,-span,span),0.);
+    }
+    ${LensProfile.glsl}
+    vec2 lensRefraction(vec2 normal,float inset){
+      float r=slider.w;
+      float t=max(0.,inset)/max(.8,r*(1.+.12*abs(normal.y)));
+      float bend=.19*exp(-t/.104)+.42*exp(-t/.038)-.61*exp(-t/.013);
+      return -normal*r*bend;
+    }
+    float bell(float x){return exp(-x*x);}
+    vec3 reflectLight(vec3 c,vec2 at,vec2 n,float dist,float r,vec2 loc,float glow,float flex){
+      float px=viewport.x/378., z=max(0.,dist)/px;
+      vec2 toLight=(light-at)/px;
+      float nearby=hover*bell(length(toLight)/115.);
+      vec2 lamp=normalize(vec2(.78,.66)+vec2(.25*loc.x,.066*speed)-nearby*toLight*.004);
+      float alignment=dot(n,lamp);
+      float key=pow(max(0.,-alignment),6.);
+      float base=pow(max(0.,alignment),8.);
+      float underside=smoothstep(.33,.95,n.y)*bell((loc.x-.04*lamp.x)/.86);
+      float bounce=mix(base,.20*base+1.38*underside,flex);
+      key*=1.-.59*flex;
+      float card=pow(abs(n.y),6.)*bell((loc.x-.56*n.y)/.30);
+      float glint=pow(max(0.,dot(n,normalize(-toLight+.001))),6.)*
+                  min(1.,glow+.36*nearby)*bell(length(toLight)/48.);
+      float broad=clamp(key+bounce+.43*card+.5*glint,0.,1.);
+      float beam=min(.71,.56*key+.49*bounce+.16*card+.265*glint);
+      float lip=bell((z-.19-flex*.24*underside)/(.41+.50*broad+flex*.31*underside));
+      vec3 env=textureLod(scene,(at+n*r*.14)/viewport,detailLevel-.35).rgb;
+      vec3 hue=env-vec3(lum(env));
+      float grazing=exp(-z/.87);
+      float turn=smoothstep(.08,.52,lum(c)-lum(env));
+      float fresnel=grazing*(.24+.58*turn*(1.-.68*broad));
+      c=mix(c,env+.16*hue,fresnel*(1.-.45*darkMode));
+      c*=1.-(.096-.092*broad)*exp(-z/1.19);
+      vec3 envTint=mix(.79+.21*env, vec3(.86,.90,.98)+.14*env, darkMode);
+      vec3 reflected=envTint*beam*(lip+.205*bell(z/2.08))*mix(1., .68, darkMode);
+      vec3 damped=c*(1.-.128*underside*bell(z/3.4));
+      c=mix(c+reflected*(1.-.62*c),
+            damped+(1.-damped)*min(vec3(1.),1.06*reflected+.14*underside*bell(z/2.42)),flex);
+      c+=hue*.22*bell(z/1.70);
+      return c;
+    }
+    vec3 readScene(vec2 point,vec2 offset,float radius){
+      vec2 uv=clamp(point/viewport, vec2(.001), vec2(.999));
+      float tilt=length(offset)/max(radius,1.);
+      float lod=max(0.,detailLevel-1.32)+log2(1.+2.1*tilt);
+      vec3 centre=textureLod(scene,uv,lod).rgb;
+      vec2 span=offset*.115/viewport;
+      vec3 nearRay=textureLod(scene,clamp(uv-span,vec2(.001),vec2(.999)),lod).rgb;
+      vec3 farRay=textureLod(scene,clamp(uv+span,vec2(.001),vec2(.999)),lod).rgb;
+      vec3 weight=vec3(.18,.25,.32);
+      return .5*centre+nearRay*weight+farRay*(.5-weight);
+    }
+    vec3 transmit(vec3 sampleColor,vec3 neighbourhood){
+      float y=lum(sampleColor),localY=lum(neighbourhood);
+      float shade=1.-smoothstep(.055,.43,localY);
+      float bounce=mix((.165+.113*shade)*pow(max(0.,1.-y),1.79), .085*pow(max(0.,1.-y),1.4), darkMode);
+      vec3 pigment=1.49*(neighbourhood-localY)+.64*(sampleColor-y);
+      return sampleColor+bounce*(1.+pigment);
+    }
+    void main(){
+      float e=-1e4;
+      vec4 box=boxes[0];
+      int index=0;
+      float unit=viewport.x/378.;
+      float shadow=0.,contact=0.;
+      for(int i=0;i<3;i++){
+        vec4 b=boxes[i];
+        if(b.z<.5||b.w<.5)continue;
+        vec2 delta=p-b.xy;
+        float f=b.w-length(cap(delta,b.zw));
+        if(f>e){box=b;e=f;index=i;}
+        float h=max(0.,length(cap(delta-vec2(0.,5.*unit),b.zw))-b.w)/unit;
+        shadow+=.205*bell(h/17.);
+        contact+=.092*exp(min(0.,f/unit)/3.4);
+      }
+      vec2 d=p-box.xy, q=cap(d,box.zw);
+      float r=box.w;
+      vec2 n=q/max(length(q),.001);
+      vec2 sl=p-slider.xy;
+      vec2 curve=cap(sl,slider.zw);
+      vec2 lensNormal=curve/max(length(curve),.001);
+      float se=slider.w-length(curve);
+      float lift=activeSlide;
+      float area=lift>0.?max(e,se):e;
+      float aa=max(.35,.52*fwidth(area));
+      vec3 ambient=textureLod(scene,clamp(p/viewport,vec2(.001),vec2(.999)),detailLevel+3.3).rgb;
+      float density=1.-smoothstep(.54,1.,lum(ambient));
+      float shade=min(.36,shadow*(.37+.50*density)+contact*(.56+.55*density))*mix(1.,1.35,darkMode);
+      vec3 shadowColor=mix(clamp(.065+.65*(ambient-lum(ambient)),0.,.52), vec3(.01,.02,.04), darkMode);
+      vec4 under=vec4(shadowColor*shade,shade);
+      float liftedShadow=0.;
+      if(lift>.001){
+        vec2 drop=vec2(0.,2.5*lift)*unit;
+        float gap=max(0.,length(cap(sl-drop,slider.zw))-slider.w);
+        liftedShadow=lift*(.085*bell(gap/(7.*unit))+.05*bell(gap/(3.*unit)));
+        under=under*(1.-liftedShadow)+vec4(shadowColor*liftedShadow,liftedShadow);
+      }
+      float face=smoothstep(-aa,aa,e);
+      if(area<-aa){color=under;return;}
+      float inLens=smoothstep(-aa,aa,se);
+      float upper=inLens*lift;
+      vec2 site=p,pagePoint=p;
+      float railFace=face;
+      if(upper>.001){
+        box=boxes[1];r=box.w;index=1;
+        vec2 foot=cap(p-box.xy,box.zw);
+        float h=length(foot);
+        float alignment=smoothstep(.28,.92,dot(foot/max(.001,h),lensNormal));
+        float raised=smoothstep(-.5,2.9,(slider.w-r)/unit);
+        float overlap=raised*alignment*smoothstep(.38,.64,h/r);
+        float t=clamp(se/slider.w,0.,1.);
+        float bow=1.-.40*pow(abs(sl.x)/max(1.,slider.z),2.)*abs(lensNormal.y);
+        float spread=.38*bow*slider.w*t*(1.-smoothstep(.17,.42,t));
+        vec2 ray=.72*lensRefraction(lensNormal,se)-sl*.012;
+        site+=upper*mix(ray,lensNormal*spread,overlap);
+        pagePoint+=ray-lensNormal*.135*slider.w*abs(lensNormal.x)*smoothstep(0.,.075,t);
+        d=site-box.xy;q=cap(d,box.zw);
+        e=r-length(q);n=q/max(length(q),.001);
+        float softness=mix(aa,.99*unit,upper);
+        railFace=smoothstep(-softness,softness,e);
+      }
+      float press=touch[index];
+      float u=max(0.,e/max(1.,r));
+      float depth=1.-smoothstep(0.,.255,u);
+      float curvature=index==2?1.22:1.;
+      float bend=r*bar(u/(curvature+.12*press))*(1.+.09*press);
+      vec2 rayOffset=-n*bend;
+      float longitude=(d.x-q.x)/max(1.,box.z-r);
+      longitude*=1.75-.75*abs(longitude);
+      rayOffset.x-=longitude*.72*abs(n.y)*bend;
+      rayOffset.y+=speed*depth*1.32*unit;
+      if(index==2)rayOffset-=d*.036;
+      vec2 offset=site-p+rayOffset*mix(railFace,1.,upper);
+      vec2 point=p+offset,uv=clamp(point/viewport,vec2(.001),vec2(.999));
+      vec3 src=readScene(point,offset,mix(r,slider.w,upper));
+      if(lum(src)>.50 && darkMode<.5){
+        vec2 dy=vec2(0.,5.*unit/viewport.y);
+        vec3 top=textureLod(scene,clamp(uv-dy,vec2(.001),vec2(.999)),detailLevel).rgb;
+        vec3 bottom=textureLod(scene,clamp(uv+dy,vec2(.001),vec2(.999)),detailLevel).rgb;
+        float fine=smoothstep(.16,.66,lum(src)-lum((top+bottom)*.5));
+        src=mix(src,(top+bottom)*.5,.62*fine*smoothstep(.50,.77,lum(src)));
+      }
+      vec3 nearby=textureLod(scene,uv,detailLevel+1.32).rgb;
+      vec3 c=transmit(src,nearby);
+      float spill=smoothstep(.52,.98,lum(src))*(1.-smoothstep(.65,1.,lum(ambient)));
+      c=mix(c,ambient,.135*spill);
+      // Light mode on white background: gentle underside bounce & shoulders without hard border
+      float sky=smoothstep(.68,.99,lum(src))*(1.-darkMode);
+      c-=sky*(.027+.022*bell((d.y/max(1.,r)+.56)/.53));
+      c+=.027*sky*smoothstep(.12,.96,d.y/max(1.,r));
+      // Dark mode glass body tint
+      c=mix(c, mix(c, vec3(.14,.17,.24), .24) + vec3(.03,.04,.06)*smoothstep(-.8,.9,-d.y/max(1.,r)), darkMode);
+      // Outward touch halo
+      float radial=length((p-light)/unit);
+      float flash=(1.-smoothstep(.12,.55,pressTime))*smoothstep(0.,.045,pressTime);
+      float halo=bell(radial/(15.+min(.31,pressTime)*340.))*(flash+.36*press);
+      c+=halo*.105*(1.-c*.74);
+      c=mix(c,reflectLight(c,site,n,e,r,d/max(vec2(1.),box.zw),halo,0.),railFace*(1.-.22*upper));
+      float exposed=upper*(1.-railFace);
+      if(exposed>.001){
+        vec3 page=textureLod(scene,clamp(pagePoint/viewport,vec2(.001),vec2(.999)),detailLevel+.12).rgb;
+        vec3 exterior=mix(page,transmit(page,ambient),.52)*(1.-.44*shade);
+        c=mix(c,exterior,exposed);
+      }
+      float rested=inLens*(1.-smoothstep(0.,.47,compact))*(1.-lift);
+      float lightBase=smoothstep(.60,.89,lum(ambient));
+      vec3 selectedLight=mix(c+(1.-c)*.108,c*.91,lightBase);
+      vec3 selectedDark=c+(1.-c)*.14;
+      vec3 selected=mix(selectedLight, selectedDark, darkMode);
+      float matchRed=smoothstep(.11,.48,src.r-max(src.g,src.b))*(1.-darkMode);
+      vec3 rose=vec3(.89,.66,.65)*(.8+.2*src.r);
+      selected=mix(selected,rose,.77*matchRed);
+      c=mix(c,selected,rested);
+      if(lift>.001){
+        c*=1.-liftedShadow*(1.-inLens);
+        vec3 lifted=mix(c+.015*(1.-c)+.018*halo,rose,.51*matchRed);
+        lifted=reflectLight(lifted,p,lensNormal,se,slider.w,sl/max(vec2(1.),slider.zw),halo,1.);
+        c=mix(c,lifted,upper);
+        face=max(face,inLens*smoothstep(.03,.43,lift));
+      }
+      color=mix(under,vec4(clamp(c,0.,1.),1.),face);
+    }`;
+
+    // 5. WebGL2 Runtime & CORS-safe Live DOM Rasterizer
+    const photo = document.createElement("canvas");
+    const ctx = photo.getContext("2d", { alpha: false });
+    const probeCanvas = document.createElement("canvas");
+    probeCanvas.width = 1;
+    probeCanvas.height = 1;
+    const probeCtx = probeCanvas.getContext("2d");
+    const corsSafeCache = new Map();
+    const bgImgCache = new Map();
+
+    function isImageCorsSafe(img) {
+      if (!img || !img.complete || !img.naturalWidth) return false;
+      const src = img.currentSrc || img.src || "";
+      if (!src) return false;
+      if (src.startsWith("data:") || src.startsWith("blob:")) return true;
+      if (corsSafeCache.has(src)) return corsSafeCache.get(src);
+      try {
+        probeCtx.clearRect(0, 0, 1, 1);
+        probeCtx.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1);
+        probeCtx.getImageData(0, 0, 1, 1);
+        corsSafeCache.set(src, true);
+        return true;
+      } catch (_) {
+        corsSafeCache.set(src, false);
+        return false;
+      }
+    }
+
+    function fallbackColorForSrc(src) {
+      let h = 2166136261;
+      for (let i = 0; i < src.length; i++) {
+        h ^= src.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      const hue = Math.abs(h) % 360;
+      return `hsl(${hue}, 38%, 46%)`;
+    }
+
+    function getBgImage(url) {
+      let entry = bgImgCache.get(url);
+      if (!entry) {
+        const im = new Image();
+        im.crossOrigin = "anonymous";
+        entry = { img: im, loaded: false, safe: false };
+        im.onload = () => {
+          entry.loaded = true;
+          entry.safe = isImageCorsSafe(im);
+          invalidate();
+        };
+        im.onerror = () => { entry.loaded = true; entry.safe = false; };
+        im.src = url;
+        bgImgCache.set(url, entry);
+      }
+      return entry;
+    }
+
+    function drawRoundRect(c, x, y, w, h, r) {
+      const rr = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+      c.beginPath();
+      if (typeof c.roundRect === "function") {
+        c.roundRect(x, y, w, h, rr);
+      } else {
+        c.moveTo(x + rr, y);
+        c.arcTo(x + w, y, x + w, y + h, rr);
+        c.arcTo(x + w, y + h, x, y + h, rr);
+        c.arcTo(x, y + h, x, y, rr);
+        c.arcTo(x, y, x + w, y, rr);
+        c.closePath();
+      }
+    }
+
+    function drawSimpleGradient(c, bgImg, x, y, w, h) {
+      const colors = bgImg.match(/rgba?\([^)]+\)|#[0-9a-fA-F]{3,8}/g);
+      if (!colors || colors.length < 2) return false;
+      const g = c.createLinearGradient(x, y, x + w, y + h);
+      for (let i = 0; i < colors.length; i++) {
+        g.addColorStop(i / (colors.length - 1), colors[i]);
+      }
+      c.fillStyle = g;
+      return true;
+    }
+
+    const reduced = window.matchMedia ? window.matchMedia("(prefers-reduced-motion:reduce)") : { matches: false };
+    let gl = null, program = null, uniform = {}, tex = null;
+    let enabled = false, dirty = true, raf = 0;
+    let box = null, rects = [], oldTime = 0, scroll = 0, goal = 0, phase = 0;
+    const activeUntil = [0, 0, 0];
+    const light = { x: 0, y: 0, prev: 0, at: -1500 };
+    const squeeze = [0, 0, 0];
+    const pressed = [0, 0, 0];
+    const velocity = [0, 0, 0];
+    const tabMotion = createTabMotion();
+    let lastWidth = 0, railScale = 1;
+
+    // Interactive tab pointer tracking for WebGL2 lens (clean grab-offset decay)
+    let tabHeldId = null, tabOffset = 0, tabMoving = false, tabStartIdx = 0;
+    let tabOrigin = 0, tabPitch = 1, tabTargetSlot = 0;
+
+    function getActiveTabIdx() {
+      const idx = tabBtns.findIndex((b) => b.classList.contains("active"));
+      return idx >= 0 ? idx : 0;
+    }
+    function measureTabs() {
+      const first = tabBtns[0].getBoundingClientRect();
+      tabPitch = Math.max(1, first.width);
+      tabOrigin = first.left + tabPitch / 2;
+    }
+    function slotAt(clientX) { return (clientX - tabOrigin) / tabPitch; }
+    function nearestTab(slot) { return Math.max(0, Math.min(tabBtns.length - 1, Math.round(slot))); }
+    function updateTabFollow(clientX) {
+      if (tabMoving) measureTabs();
+      const pos = slotAt(clientX);
+      const idx = nearestTab(pos);
+      tabBtns.forEach((b, i) => b.classList.toggle("webgl-preview", i === idx));
+      let at = idx;
+      if (tabMoving) {
+        const travel = (clientX - tabOffset) / (0.68 * tabPitch);
+        const grab = slotAt(tabOffset) - tabStartIdx;
+        at = pos - grab * Math.exp(-travel * travel);
+        at = Math.max(0, Math.min(tabBtns.length - 1, at));
+      }
+      tabTargetSlot = at;
+    }
+
+    function spring(i, target, seconds) {
+      if (reduced.matches) { squeeze[i] = velocity[i] = 0; return false; }
+      const count = Math.ceil(seconds * 240);
+      const dt = seconds / count;
+      for (let j = 0; j < count; j++) {
+        velocity[i] += ((target - squeeze[i]) * 1330 - velocity[i] * 51) * dt;
+        squeeze[i] += velocity[i] * dt;
+      }
+      if (Math.abs(squeeze[i] - target) > 0.001 || Math.abs(velocity[i]) > 0.035) return true;
+      squeeze[i] = target; velocity[i] = 0; return false;
+    }
+
+    function invalidate() { dirty = true; schedule(); }
+    function schedule() { if (enabled && !raf) raf = requestAnimationFrame(frame); }
+
+    function isDarkMode() {
+      const th = document.body.getAttribute("data-theme") || document.documentElement.getAttribute("data-theme") || "";
+      return th === "dark" || th === "navy";
+    }
+
+    function getActivePageRoots() {
+      const roots = [];
+      const activeMain = appShell.querySelector(".main-tab-page.active");
+      if (activeMain) roots.push(activeMain);
+      const pld = document.getElementById("playlist-detail-page");
+      if (pld && (pld.classList.contains("open") || pld.classList.contains("active"))) roots.push(pld);
+      return roots;
+    }
+
+    function capture() {
+      box = canvas.getBoundingClientRect();
+      if (!box.width || !box.height) return false;
+      const k = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
+      const w = Math.round(box.width * k);
+      const h = Math.round(box.height * k);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = photo.width = w;
+        canvas.height = photo.height = h;
+      }
+      ctx.setTransform(w / box.width, 0, 0, h / box.height, 0, 0);
+
+      const dark = isDarkMode();
+      const shellBg = getComputedStyle(appShell).backgroundColor;
+      ctx.fillStyle = (shellBg && shellBg !== "rgba(0, 0, 0, 0)") ? shellBg : (dark ? "#0b0e17" : "#f5f6f8");
+      ctx.fillRect(0, 0, box.width, box.height);
+
+      const intersects = (r) => r.bottom > box.top && r.top < box.bottom && r.right > box.left && r.left < box.right && r.width > 0.5 && r.height > 0.5;
+      const roots = getActivePageRoots();
+      const selector = "img,.album-square-card,.album-square-cover,.daily-hero-banner,.daily-front-cover,.daily-play-pill,.pl-card,.pl-cover,.song-row,.song-thumb,.track-row,.track-cover,.artist-card,.artist-avatar,.roam-stage-card,.card-panel,.glass-surface-card,.quick-pill,.hot-tag,button,h1,h2,h3,p,span,strong,small,b,.cf-card,.cf-cover,.pld-track-row";
+
+      for (const root of roots) {
+        const nodes = root.querySelectorAll(selector);
+        for (const el of nodes) {
+          if (el.offsetParent === null && getComputedStyle(el).position !== "fixed") continue;
+          const r = el.getBoundingClientRect();
+          if (!intersects(r)) continue;
+          const x = r.left - box.left;
+          const y = r.top - box.top;
+          const css = getComputedStyle(el);
+          if (css.visibility === "hidden" || parseFloat(css.opacity) < 0.05) continue;
+          const rawRadius = css.borderTopLeftRadius || "0";
+          const radius = rawRadius.endsWith("%") ? (parseFloat(rawRadius) * Math.min(r.width, r.height)) / 100 : (parseFloat(rawRadius) || 0);
+
+          if (el.tagName === "IMG") {
+            if (!el.complete || !el.naturalWidth) continue;
+            ctx.save();
+            drawRoundRect(ctx, x, y, r.width, r.height, radius);
+            if (css.boxShadow && css.boxShadow !== "none") {
+              const m = css.boxShadow.match(/^(rgba?\([^)]+\)) ([-.\d]+)px ([-.\d]+)px ([.\d]+)px/);
+              if (m) {
+                ctx.save();
+                ctx.shadowColor = m[1];
+                ctx.shadowOffsetX = Number(m[2]) * k;
+                ctx.shadowOffsetY = Number(m[3]) * k;
+                ctx.shadowBlur = Number(m[4]) * k;
+                ctx.fillStyle = dark ? "#111622" : "#fff";
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+            ctx.clip();
+            if (isImageCorsSafe(el)) {
+              const s = Math.min(el.naturalWidth / r.width, el.naturalHeight / r.height);
+              const iw = r.width * s, ih = r.height * s;
+              ctx.drawImage(el, (el.naturalWidth - iw) * 0.5, (el.naturalHeight - ih) * 0.5, iw, ih, x, y, r.width, r.height);
+            } else {
+              ctx.fillStyle = fallbackColorForSrc(el.currentSrc || el.src || "");
+              ctx.fillRect(x, y, r.width, r.height);
+            }
+            ctx.restore();
+          } else {
+            const bgImg = css.backgroundImage;
+            const bgCol = css.backgroundColor;
+            if (bgImg && bgImg !== "none") {
+              const urlMatch = bgImg.match(/url\(["']?([^"')]+)["']?\)/);
+              if (urlMatch && urlMatch[1]) {
+                const entry = getBgImage(urlMatch[1]);
+                ctx.save();
+                drawRoundRect(ctx, x, y, r.width, r.height, radius);
+                ctx.clip();
+                if (entry.loaded && entry.safe) {
+                  const im = entry.img;
+                  const s = Math.min(im.naturalWidth / r.width, im.naturalHeight / r.height);
+                  const iw = r.width * s, ih = r.height * s;
+                  ctx.drawImage(im, (im.naturalWidth - iw) * 0.5, (im.naturalHeight - ih) * 0.5, iw, ih, x, y, r.width, r.height);
+                } else {
+                  ctx.fillStyle = (bgCol && bgCol !== "rgba(0, 0, 0, 0)") ? bgCol : fallbackColorForSrc(urlMatch[1]);
+                  ctx.fillRect(x, y, r.width, r.height);
+                }
+                ctx.restore();
+              } else if (bgImg.includes("gradient")) {
+                ctx.save();
+                drawRoundRect(ctx, x, y, r.width, r.height, radius);
+                if (drawSimpleGradient(ctx, bgImg, x, y, r.width, r.height)) ctx.fill();
+                ctx.restore();
+              }
+            } else if (bgCol && bgCol !== "rgba(0, 0, 0, 0)" && bgCol !== "transparent") {
+              ctx.save();
+              ctx.fillStyle = bgCol;
+              drawRoundRect(ctx, x, y, r.width, r.height, radius);
+              ctx.fill();
+              ctx.restore();
+            }
+
+            if (el.children.length === 0) {
+              const txt = (el.textContent || "").trim();
+              if (txt && txt.length <= 48) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(x, y, r.width, r.height);
+                ctx.clip();
+                ctx.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+                ctx.textBaseline = "middle";
+                ctx.textAlign = css.textAlign === "center" ? "center" : "left";
+                ctx.fillStyle = css.color;
+                ctx.globalAlpha = dark ? 0.42 : 0.32;
+                ctx.fillText(txt, x + (ctx.textAlign === "center" ? r.width / 2 : 0), y + r.height * 0.5);
+                ctx.restore();
+              }
+            }
+          }
+        }
+      }
+
+      rects = controls.map((el) => el.getBoundingClientRect());
+      gl.viewport(0, 0, w, h);
+      gl.uniform2f(uniform.viewport, box.width, box.height);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, photo);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.uniform1f(uniform.detailLevel, Math.log2(3.15 * w / 378));
+      dirty = false;
+      return true;
+    }
+
+    function frame(now) {
+      raf = 0;
+      if (!enabled) return;
+      // Pause rendering when full-screen player sheet is open
+      const sheet = document.getElementById("now-playing-sheet");
+      if (sheet && !sheet.classList.contains("collapsed") && sheet.classList.contains("expanded")) {
+        return;
+      }
+      if (dirty) {
+        try {
+          if (!capture()) return;
+        } catch (err) {
+          enabled = false;
+          appShell.classList.remove("webgl-optics");
+          console.warn("[LGMP WebGL2 Dock] fallback to CSS:", err && err.message);
+          return;
+        }
+      }
+      const elapsed = now - Math.max(oldTime, light.at);
+      const dt = Math.max(0.25, Math.min(2.5, elapsed / 16.67));
+      oldTime = now;
+      const step = reduced.matches ? 1 : 1 - Math.pow(0.65, dt);
+      const since = performance.now() - light.prev;
+      const moving = since < 235;
+      if (!moving && !pressed.some(Boolean)) {
+        light.x += (box.left + box.width * 0.2 - light.x) * step * 0.25;
+        light.y += (box.top - box.height * 0.8 - light.y) * step * 0.25;
+      }
+      scroll += (goal - scroll) * step;
+      goal *= Math.pow(0.71, dt);
+
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      let update = now - light.at < 560 || moving || Math.abs(scroll) > 0.005 || now < phase;
+      const geometry = [];
+      for (let i = 0; i < 3; i++) {
+        const down = pressed[i] || now < activeUntil[i];
+        if (spring(i, down ? 1 : 0, dt / 60) || now < activeUntil[i]) update = true;
+        if (i === 1) {
+          const scale = tabRailScale(squeeze[i]);
+          if (Math.abs(railScale - scale) > 0.0001) {
+            railScale = scale;
+            dockEl.style.setProperty("--webgl-rail-scale", scale.toFixed(4));
+            rects[1] = dockEl.getBoundingClientRect();
+          }
+        } else if (i === 2) {
+          orbEl.style.setProperty("--webgl-orb-scale", (1 + 0.061 * squeeze[i]).toFixed(4));
+        } else if (i === 0) {
+          miniEl.style.setProperty("--webgl-mini-scale", (1 + 0.015 * squeeze[i]).toFixed(4));
+        }
+        const b = rects[i];
+        const hiddenControl = !b || b.width < 1 || b.height < 1 || getComputedStyle(controls[i]).display === "none" || parseFloat(getComputedStyle(controls[i]).opacity) < 0.05;
+        if (hiddenControl) {
+          geometry.push(-500, -500, 0, 0);
+        } else {
+          const scale = 1 + (i === 1 ? 0 : i === 2 ? 0.061 : 0.015) * squeeze[i];
+          geometry.push(b.left - box.left + b.width / 2, b.top - box.top + b.height / 2, b.width * 0.5 * scale, b.height * 0.5 * scale);
+        }
+      }
+
+      const dockRect = rects[1];
+      const orbRect = rects[2];
+      const unscaledDockW = dockRect.width / railScale;
+      const padX = 4;
+      const slotW = (unscaledDockW - padX * 2) / 4;
+      const slotH = dockRect.height / railScale - 8;
+
+      const desiredSlot = tabHeldId !== null ? tabTargetSlot : getActiveTabIdx();
+      const targetCenterX = (dockRect.left - box.left) + (padX + (desiredSlot + 0.5) * slotW) * railScale;
+      const targetCenterY = (dockRect.top - box.top) + dockRect.height * 0.5;
+
+      const down = !!pressed[1] || now < activeUntil[1];
+      const state = tabMotion(
+        targetCenterX,
+        down,
+        tabMoving,
+        dt / 60,
+        reduced.matches || lastWidth !== box.width
+      );
+      lastWidth = box.width;
+      if (state.awake) update = true;
+
+      const ry = Math.max(1, slotH * 0.5 * state.scale);
+      const baseW = slotW * 0.96;
+      const rightEdge = (orbRect && orbRect.width > 1) ? (orbRect.left - box.left - 1.6 * box.width / 378) : (box.width - 4);
+      const fit = fitTabLens(state.x, baseW * state.widthScale * 0.5, ry, Math.max(3, dockRect.left - box.left - 4), rightEdge);
+
+      const trackRect = trackEl.getBoundingClientRect();
+      moveInk(
+        (fit.x + box.left - trackRect.left) / railScale,
+        trackRect.height / (2 * railScale),
+        fit.rx / railScale,
+        ry / railScale,
+        state.lift
+      );
+
+      gl.uniform4fv(uniform.boxes, geometry);
+      gl.uniform4f(uniform.slider, fit.x, targetCenterY, fit.rx, ry);
+      gl.uniform1f(uniform.activeSlide, state.lift);
+      gl.uniform1f(uniform.pressTime, reduced.matches ? 2 : Math.max(0, (now - light.at) / 1000));
+      gl.uniform1f(uniform.compact, 0);
+      gl.uniform2f(uniform.light, light.x - box.left, light.y - box.top);
+      gl.uniform3fv(uniform.touch, squeeze.map((v) => Math.max(0, Math.min(1, v))));
+      gl.uniform1f(uniform.speed, reduced.matches ? 0 : scroll);
+      gl.uniform1f(uniform.hover, reduced.matches ? 0 : pressed.some(Boolean) ? 1 : Math.max(0, Math.min(1, 1 - (since - 180) / 470)));
+      gl.uniform1f(uniform.darkMode, isDarkMode() ? 1.0 : 0.0);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!appShell.classList.contains("webgl-optics")) appShell.classList.add("webgl-optics");
+      if (update) schedule();
+    }
+
+    function aim(e) {
+      if (!enabled || reduced.matches) return;
+      if (!raf && pressed[1]) oldTime = performance.now();
+      light.x = e.clientX;
+      light.y = e.clientY;
+      light.prev = performance.now();
+      phase = light.prev + 660;
+      schedule();
+    }
+
+    // Bind optical touch & drag listeners (non-destructive, coexists with LGMP's tab switcher)
+    controls.forEach((el, i) => {
+      el.addEventListener("pointerdown", (e) => {
+        if (!enabled || (e.pointerType === "mouse" && e.button !== 0)) return;
+        pressed[i] = 1;
+        light.at = performance.now();
+        activeUntil[i] = light.at + (i === 1 ? 131 : 91);
+        if (i === 1) {
+          measureTabs();
+          tabHeldId = e.pointerId;
+          tabOffset = e.clientX;
+          tabMoving = false;
+          tabStartIdx = nearestTab(slotAt(tabOffset));
+          dockEl.classList.add("webgl-tracking");
+          updateTabFollow(e.clientX);
+        }
+        aim(e);
+      }, { passive: true });
+      el.addEventListener("pointermove", aim, { passive: true });
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!enabled || tabHeldId === null || e.pointerId !== tabHeldId) return;
+      if (!tabMoving && Math.abs(e.clientX - tabOffset) < 3) return;
+      tabMoving = true;
+      updateTabFollow(e.clientX);
+      aim(e);
+    }, { passive: true });
+
+    function onPointerEnd(e) {
+      if (tabHeldId !== null && (e.type === "blur" || e.pointerId === undefined || e.pointerId === tabHeldId)) {
+        tabHeldId = null;
+        tabMoving = false;
+        dockEl.classList.remove("webgl-tracking");
+        tabBtns.forEach((b) => b.classList.remove("webgl-preview"));
+      }
+      if (!pressed.some(Boolean)) return;
+      if (!raf && pressed[1]) oldTime = performance.now();
+      pressed.fill(0);
+      phase = Math.max(phase, performance.now() + 420);
+      schedule();
+    }
+    for (const ev of ["pointerup", "pointercancel", "blur"]) {
+      window.addEventListener(ev, onPointerEnd, { passive: true });
+    }
+
+    // Bind scroll & DOM mutation observers so refraction updates live when scrolling covers or switching tabs
+    const scrollLast = new WeakMap();
+    appShell.addEventListener("scroll", (e) => {
+      if (!enabled) return;
+      const t = e.target;
+      if (t && typeof t.scrollTop === "number") {
+        const prev = scrollLast.get(t) || 0;
+        const dy = t.scrollTop - prev;
+        scrollLast.set(t, t.scrollTop);
+        goal = Math.max(-2, Math.min(2, dy * 0.04));
+      }
+      invalidate();
+    }, { passive: true, capture: true });
+
+    appShell.addEventListener("load", () => { if (enabled) invalidate(); }, true);
+
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(() => { if (enabled) invalidate(); });
+      ro.observe(appShell);
+      ro.observe(canvas);
+    }
+    if (typeof MutationObserver === "function") {
+      const mo = new MutationObserver(() => {
+        if (!enabled) return;
+        phase = Math.max(phase, performance.now() + 420);
+        invalidate();
+      });
+      mo.observe(document.body, { attributes: true, attributeFilter: ["data-theme"] });
+      mo.observe(appShell, { attributes: true, subtree: true, attributeFilter: ["class", "style"] });
+      for (const page of appShell.querySelectorAll(".main-tab-page")) {
+        mo.observe(page, { childList: true, subtree: true });
+      }
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => { if (enabled) invalidate(); });
+    }
+
+    function initWebGL2() {
+      try {
+        gl = canvas.getContext("webgl2", {
+          alpha: true,
+          premultipliedAlpha: true,
+          antialias: false,
+          depth: false,
+          powerPreference: "low-power"
+        });
+        if (!gl) return;
+        program = gl.createProgram();
+        for (const [kind, code] of [[gl.VERTEX_SHADER, vertexSrc], [gl.FRAGMENT_SHADER, fragmentSrc]]) {
+          const sh = gl.createShader(kind);
+          gl.shaderSource(sh, code);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            throw new Error(gl.getShaderInfoLog(sh) || "shader compile failed");
+          }
+          gl.attachShader(program, sh);
+          gl.deleteShader(sh);
+        }
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(program) || "program link failed");
+        }
+        gl.useProgram(program);
+        for (const k of ["viewport", "compact", "scene", "boxes", "speed", "light", "touch", "detailLevel", "slider", "activeSlide", "pressTime", "hover", "darkMode"]) {
+          uniform[k] = gl.getUniformLocation(program, k === "boxes" ? "boxes[0]" : k);
+        }
+        gl.activeTexture(gl.TEXTURE0);
+        tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.uniform1i(uniform.scene, 0);
+        enabled = true;
+        appShell.classList.add("webgl-optics");
+        invalidate();
+      } catch (err) {
+        enabled = false;
+        appShell.classList.remove("webgl-optics");
+        console.warn("[LGMP WebGL2 Dock] init skipped, using CSS fallback:", err && err.message);
+      }
+    }
+
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      enabled = false;
+      appShell.classList.remove("webgl-optics");
+    });
+    canvas.addEventListener("webglcontextrestored", initWebGL2);
+
+    window.__getDockWebGLOptics = () => ({
+      enabled,
+      railScale,
+      darkMode: isDarkMode(),
+      invalidate,
+      triggerTestHold: (slotIdx) => {
+        if (!enabled) return;
+        measureTabs();
+        pressed[1] = 1;
+        light.at = performance.now();
+        activeUntil[1] = light.at + 4000;
+        tabHeldId = 999;
+        tabMoving = true;
+        tabTargetSlot = slotIdx;
+        dockEl.classList.add("webgl-tracking");
+        const rIdx = nearestTab(slotIdx);
+        tabBtns.forEach((b, i) => b.classList.toggle("webgl-preview", i === rIdx));
+        light.x = tabOrigin + slotIdx * tabPitch;
+        light.y = dockEl.getBoundingClientRect().top + 28;
+        light.prev = performance.now();
+        invalidate();
+      },
+      releaseTestHold: () => {
+        onPointerEnd({ type: "blur" });
+      }
+    });
+
+    initWebGL2();
+  })();
+      /* === LGMP_WEBGL2_DOCK_JS_END === */
+
     })();
   </script>
+
 </body>
 </html>
