@@ -1569,9 +1569,9 @@
       position: absolute;
       left: 0;
       top: 0;
-      width: 94px;
-      height: 64px;
-      border-radius: 28px;
+      width: 92px;
+      height: 58px;
+      border-radius: 999px !important;
       background: transparent;
       border: 0;
       box-shadow:
@@ -1582,7 +1582,7 @@
       overflow: hidden;
       pointer-events: none;
       z-index: 8;
-      transform: translate3d(0px, -4px, 0) scale(0.72, 0.75);
+      transform: translate3d(0px, -1px, 0) scale(0.72, 0.82);
       transform-origin: 50% 50%;
       will-change: transform, opacity;
       backface-visibility: hidden;
@@ -5092,8 +5092,8 @@
         <feDisplacementMap id="fe-pillsm-dg" in="frosted" in2="fieldMap" scale="30" xChannelSelector="R" yChannelSelector="G" result="disp" />
         <feColorMatrix id="fe-pillsm-sat" in="disp" type="saturate" values="1.52" />
       </filter>
-      <filter id="liquid-droplet-lens" data-base-id="liquid-droplet-lens" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="94" height="64" color-interpolation-filters="sRGB">
-        <feImage id="fe-droplet-field" x="0" y="0" width="94" height="64" preserveAspectRatio="none" result="fieldMap" />
+      <filter id="liquid-droplet-lens" data-base-id="liquid-droplet-lens" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="92" height="58" color-interpolation-filters="sRGB">
+        <feImage id="fe-droplet-field" x="0" y="0" width="92" height="58" preserveAspectRatio="none" result="fieldMap" />
         <feDisplacementMap id="fe-droplet-dg" in="SourceGraphic" in2="fieldMap" scale="28" xChannelSelector="R" yChannelSelector="G" result="disp" />
         <feGaussianBlur id="fe-droplet-cblur" in="disp" stdDeviation="0" result="soft" />
         <feColorMatrix id="fe-droplet-sat" in="soft" type="saturate" values="1.44" />
@@ -6351,9 +6351,9 @@
 
       // ==================== Apple iOS 26 超椭圆水滴透镜 + 2x 棱镜微色散晶边 + 静息层精准镂空遮罩烘焙器 ====================
       const _dropletBakeCache = new Map();
-      let _dropletLensBoxW = 94;
-      let _dropletLensBoxH = 64;
-      let _dropletCornerR = 28;
+      let _dropletLensBoxW = 92;
+      let _dropletLensBoxH = 58;
+      let _dropletCornerR = 29;
       let _dropletMaskDataUrl = "";
       let _dropletFilterReady = false;
       let _activeDropletFilterId = "liquid-droplet-lens";
@@ -6561,9 +6561,9 @@
         const dockW = dockNode && dockNode.offsetWidth > 80 ? dockNode.offsetWidth : 266;
         const pillW = Math.max(48, (dockW - 8) / 4);
         // Apple iOS 26 实测修长超椭圆比例 (~94x64, r=28, 宽高比 1.47:1, 较底栏上下各探出 +4px)
-        const lensW = Math.round(pillW + 29);
-        const lensH = 64;
-        const cornerR = 28;
+        const lensW = Math.round(pillW + 26);
+        const lensH = 58;
+        const cornerR = Math.round(lensH * 0.5);
         _dropletLensBoxW = lensW;
         _dropletLensBoxH = lensH;
         _dropletCornerR = cornerR;
@@ -8136,9 +8136,8 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
             const innerW = Math.max(48, dockW - 8);
             const innerH = Math.max(36, dockH - 8);
             const pillW = innerW / 4;
-            const lensW = _dropletLensBoxW || Math.round(pillW + 29);
-            const lensH = _dropletLensBoxH || 64;
-            const baseR = _dropletCornerR || 28;
+            const lensW = _dropletLensBoxW || Math.round(pillW + 26);
+            const lensH = _dropletLensBoxH || 58;
 
             const restRatioX = pillW / lensW;
             const restRatioY = innerH / lensH;
@@ -8162,12 +8161,8 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
 
             const txPx = cxRow - lensW * 0.5;
             const tyPx = cyRow - lensH * 0.5;
-            const rxFix = baseR / lensSx;
-            const ryFix = baseR / lensSy;
-
             const opT = Math.max(0, Math.min(1, hOpt / 0.25));
             realLens.style.opacity = (opT * opT * (3 - 2 * opT)).toFixed(3);
-            realLens.style.borderRadius = `${rxFix.toFixed(1)}px / ${ryFix.toFixed(1)}px`;
             realLens.style.transform = `translate3d(${txPx.toFixed(2)}px, ${tyPx.toFixed(2)}px, 0) scale(${lensSx.toFixed(4)}, ${lensSy.toFixed(4)})`;
 
             // 数学逆变换：将透镜内部的绯红图标层 1:1 像素锁死在底栏坐标系中！
@@ -15106,7 +15101,7 @@ ${state.playbackRate || 1}`;
         if (r && r.width > 0) {
           tabSpring.dockW = dockEl.offsetWidth > 80 ? dockEl.offsetWidth : r.width;
           tabSpring.dockH = dockEl.offsetHeight > 32 ? dockEl.offsetHeight : (r.height || 56);
-          const expectedW = Math.round(Math.max(48, (tabSpring.dockW - 8) / 4) + 29);
+          const expectedW = Math.round(Math.max(48, (tabSpring.dockW - 8) / 4) + 26);
           if (Math.abs(expectedW - _dropletLensBoxW) >= 2 || !_dropletFilterReady) {
             syncTabDropletRealLensFilter();
           }
