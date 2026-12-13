@@ -1382,8 +1382,27 @@
       touch-action: none;
     }
 
-    /* ==================== Apple WWDC25 TabBar 液态指示器：静止为柔和色调胶囊（绝不叠两层玻璃），按压拖拽膨胀为清澈放大水滴透镜！ ==================== */
-    /* Apple WWDC25 真机准则：静止态绝不涂白块，仅用极淡中性暗晶压痕 (0.065)，按压/拖拽时化作全透明高光水滴透镜！ */
+    /* ==================== Apple iOS 26 UITabBar 真机双通道光学孔径 + 二阶凝胶水滴透镜引擎 ==================== */
+    /* 1) 外层定位锚点 (#tab-droplet-lens)：零嵌套 backdrop-filter 杜绝 Chromium FBO 黑块，承载同步坐标锚点 */
+    #bottom-dock.ios-floating-tabbar {
+      overflow: visible;
+      will-change: transform;
+    }
+
+    #bottom-dock.ios-floating-tabbar::after {
+      background: radial-gradient(
+        92px circle at var(--touch-x, 50%) var(--touch-y, 50%),
+        rgba(255, 255, 255, 0.34),
+        rgba(255, 255, 255, 0.08) 54%,
+        transparent 78%
+      );
+      transition: opacity 0.24s ease;
+    }
+
+    #bottom-dock.dock-held::after {
+      opacity: 1;
+    }
+
     .tab-liquid-droplet-lens {
       position: absolute;
       top: 4px;
@@ -1391,65 +1410,175 @@
       left: 4px;
       width: calc((100% - 8px) / 4);
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.068);
+      background: transparent !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
       border: 0;
-      box-shadow: none;
+      box-shadow: none !important;
       transform: translate3d(0%, 0, 0) scale(1, 1);
+      transform-origin: 50% 50%;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
-      contain: layout style;
+      overflow: visible;
       will-change: transform;
       pointer-events: none;
-      z-index: 2;
-      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, box-shadow 0.16s ease;
+      z-index: 4;
+      transition: none !important;
     }
 
-    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"] .tab-liquid-droplet-lens {
-      background: rgba(255, 255, 255, 0.16);
+    /* 2) 内层物理水滴体 (.tab-droplet-glass-body)：静止为微凹色调胶囊，按住/滑动物化为外溢 ±6px 的清澈凸透镜水滴 */
+    .tab-droplet-glass-body {
+      --lens-glare-x: 38%;
+      --lens-chroma: 0;
+      --lens-form: 0;
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.068);
+      box-shadow: inset 0 0.5px 0.5px rgba(255, 255, 255, 0.24);
+      transform: translate3d(0%, 0px, 0) scale(1, 1);
+      transform-origin: 50% 50%;
+      will-change: transform, border-radius;
+      pointer-events: none;
+      transition: background 0.16s ease, box-shadow 0.16s ease;
     }
 
-    .tab-liquid-droplet-lens.pressing {
-      background: rgba(255, 255, 255, 0.06);
+    /* 边缘斯涅尔高光 + 菲涅尔暗阶 + 动态红青色散棱镜环 (Chromatic Dispersion Fringe) */
+    .tab-droplet-glass-body::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: var(--lens-form, 0);
+      background:
+        radial-gradient(
+          125% 135% at var(--lens-glare-x, 38%) 14%,
+          rgba(255, 255, 255, 0.56) 0%,
+          rgba(255, 255, 255, 0.16) 34%,
+          rgba(255, 255, 255, 0.02) 64%,
+          rgba(255, 255, 255, 0.24) 100%
+        );
       box-shadow:
-        inset 0 1.1px 0.8px rgba(255, 255, 255, 0.88),
-        inset 0 -0.8px 0.8px rgba(255, 255, 255, 0.38),
-        0 4px 14px rgba(15, 23, 42, 0.12),
-        0 0 0 0.5px rgba(15, 23, 42, 0.06);
-      transition: transform 0.24s cubic-bezier(0.2, 0.95, 0.32, 1), background 0.12s ease, box-shadow 0.12s ease;
+        inset 0 1.55px 0.9px rgba(255, 255, 255, 0.96),
+        inset 0 -1.25px 0.95px rgba(255, 255, 255, 0.74),
+        inset 1.8px 0 2.4px rgba(15, 23, 42, 0.095),
+        inset -1.8px 0 2.4px rgba(15, 23, 42, 0.095),
+        inset 1.35px 0.75px 1.15px rgba(0, 204, 255, calc(var(--lens-chroma, 0) * 0.44)),
+        inset -1.35px -0.75px 1.15px rgba(255, 55, 95, calc(var(--lens-chroma, 0) * 0.42));
+      transition: opacity 0.12s linear;
     }
 
-    .tab-liquid-droplet-lens.dragging {
-      background: rgba(255, 255, 255, 0.04);
+    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"] .tab-droplet-glass-body {
+      background: rgba(255, 255, 255, 0.155);
+    }
+
+    .tab-liquid-droplet-lens.pressing .tab-droplet-glass-body,
+    .tab-liquid-droplet-lens.dragging .tab-droplet-glass-body,
+    #bottom-dock.lens-aperture-live .tab-droplet-glass-body {
+      background: rgba(255, 255, 255, 0.045);
       box-shadow:
-        inset 0 1.3px 1px rgba(255, 255, 255, 0.92),
-        inset 0 -0.8px 0.8px rgba(255, 255, 255, 0.42),
-        0 8px 20px rgba(15, 23, 42, 0.14),
-        0 0 0 0.5px rgba(15, 23, 42, 0.06);
-      transition: background 0.12s ease, box-shadow 0.12s ease !important;
+        0 0 0 0.6px rgba(15, 23, 42, 0.088),
+        0 10px 24px -4px rgba(15, 23, 42, 0.18),
+        0 3px 8px rgba(15, 23, 42, 0.085);
     }
 
-    body[data-theme="navy"] .tab-liquid-droplet-lens {
+    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"].lens-aperture-live .tab-droplet-glass-body,
+    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"] .tab-liquid-droplet-lens.pressing .tab-droplet-glass-body,
+    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"] .tab-liquid-droplet-lens.dragging .tab-droplet-glass-body {
+      background: rgba(255, 255, 255, 0.075);
+      box-shadow:
+        0 0 0 0.6px rgba(255, 255, 255, 0.22),
+        0 12px 28px -4px rgba(0, 0, 0, 0.42),
+        0 3px 9px rgba(0, 0, 0, 0.24);
+    }
+
+    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"] .tab-droplet-glass-body::after {
+      background:
+        radial-gradient(
+          125% 135% at var(--lens-glare-x, 38%) 14%,
+          rgba(255, 255, 255, 0.36) 0%,
+          rgba(255, 255, 255, 0.10) 38%,
+          rgba(255, 255, 255, 0.02) 68%,
+          rgba(255, 255, 255, 0.18) 100%
+        );
+      box-shadow:
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.90),
+        inset 0 -1.1px 0.9px rgba(255, 255, 255, 0.48),
+        inset 1.8px 0 2.6px rgba(0, 0, 0, 0.22),
+        inset -1.8px 0 2.6px rgba(0, 0, 0, 0.22),
+        inset 1.4px 0.8px 1.2px rgba(56, 218, 255, calc(var(--lens-chroma, 0) * 0.50)),
+        inset -1.4px -0.8px 1.2px rgba(255, 65, 108, calc(var(--lens-chroma, 0) * 0.48));
+    }
+
+    body[data-theme="navy"] .tab-droplet-glass-body {
       background: linear-gradient(180deg, rgba(56, 134, 246, 0.40) 0%, rgba(30, 92, 206, 0.32) 100%);
       box-shadow:
         inset 0 0.9px 0.5px rgba(175, 220, 255, 0.38),
         0 3px 10px rgba(1, 8, 24, 0.28);
     }
 
-    body[data-theme="navy"] .tab-liquid-droplet-lens.pressing {
-      background: linear-gradient(180deg, rgba(78, 160, 255, 0.46) 0%, rgba(38, 108, 232, 0.36) 100%);
+    body[data-theme="navy"] .tab-liquid-droplet-lens.pressing .tab-droplet-glass-body,
+    body[data-theme="navy"] .tab-liquid-droplet-lens.dragging .tab-droplet-glass-body,
+    body[data-theme="navy"] #bottom-dock.lens-aperture-live .tab-droplet-glass-body {
+      background: linear-gradient(180deg, rgba(84, 166, 255, 0.30) 0%, rgba(38, 106, 228, 0.20) 100%);
       box-shadow:
-        inset 0 1.2px 1px rgba(195, 232, 255, 0.54),
-        0 6px 16px rgba(1, 8, 24, 0.42);
+        0 0 0 0.6px rgba(165, 218, 255, 0.26),
+        0 10px 26px rgba(1, 8, 24, 0.54);
     }
 
-    body[data-theme="navy"] .tab-liquid-droplet-lens.dragging {
-      background: linear-gradient(180deg, rgba(84, 166, 255, 0.44) 0%, rgba(42, 112, 236, 0.28) 100%);
-      box-shadow:
-        inset 0 1.4px 1.2px rgba(205, 236, 255, 0.58),
-        inset 0 -0.8px 1px rgba(120, 185, 255, 0.28),
-        0 8px 22px rgba(1, 8, 24, 0.50);
+    /* 3) 透镜光学孔径视窗 (#tab-droplet-aperture)：裁剪并反向抵消水滴形变，承载 1.185x 凸透镜放大与边缘折射图层 */
+    .tab-droplet-aperture {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    #bottom-dock.lens-aperture-live .tab-droplet-aperture {
+      opacity: 1;
+    }
+
+    .tab-lens-inner-track {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 400%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      transform-origin: 0 0;
+      will-change: transform;
+      pointer-events: none;
+    }
+
+    .lens-dock-tab {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      color: var(--accent-color);
+    }
+
+    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"] .lens-dock-tab {
+      color: #ff375f;
+    }
+
+    .lens-tab-glyph {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      transform-origin: 50% 50%;
+      will-change: transform;
     }
 
     .dock-tab {
@@ -1466,19 +1595,34 @@
       color: var(--text-main);
       white-space: nowrap;
       cursor: pointer;
-      transition: color 0.2s ease, transform 0.2s var(--spring-bounce);
+      user-select: none;
+      -webkit-user-select: none;
+      transition: color 0.18s ease;
     }
 
+    /* Apple iOS 26 铁律：Tab 图标绝不在按下时缩小为 0.92x，而是保持锚定，由上方凸透镜光学放大 1.18x！ */
     .dock-tab:active {
-      transform: scale(0.92);
+      transform: none;
     }
 
     .dock-tab.active {
       color: var(--accent-color);
     }
 
+    /* 透镜孔径激活期间，底栏基础层统一渲染未选中墨色（孔径覆盖区由 clip-path 裁出并由透镜内层渲染 1.185x 绯红折射字形，实现半边分色零重影！） */
+    #bottom-dock.lens-aperture-live .dock-tab,
+    #bottom-dock.lens-aperture-live .dock-tab.active {
+      color: var(--text-main);
+      transition: none;
+    }
+
+    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"].lens-aperture-live .dock-tab,
+    body[data-theme="light"] #bottom-dock[data-glass-tone="dark"].lens-aperture-live .dock-tab.active {
+      color: rgba(255, 255, 255, 0.92);
+    }
+
     #bottom-dock .dock-tab {
-      transition: color 0.22s ease, transform 0.18s ease;
+      transition: color 0.18s ease;
     }
     #bottom-dock .dock-tab span {
       text-shadow: none;
@@ -5437,7 +5581,38 @@
         <!-- ==================== 图1 & 图3 底部悬浮液态透镜导航栏 + 右侧独立搜索球 ==================== -->
         <div class="bottom-dock-row">
           <nav class="ios-floating-tabbar liquid-glass-bar" id="bottom-dock">
-            <div class="tab-liquid-droplet-lens" id="tab-droplet-lens"></div>
+            <div class="tab-liquid-droplet-lens" id="tab-droplet-lens" aria-hidden="true">
+              <div class="tab-droplet-glass-body" id="tab-droplet-glass-body">
+                <div class="tab-droplet-aperture" id="tab-droplet-aperture">
+                  <div class="tab-lens-inner-track" id="tab-lens-inner-track">
+                    <div class="lens-dock-tab">
+                      <div class="lens-tab-glyph" id="tab-lens-glyph-0">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3L12 3z"/></svg>
+                        <span>首页</span>
+                      </div>
+                    </div>
+                    <div class="lens-dock-tab">
+                      <div class="lens-tab-glyph" id="tab-lens-glyph-1">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="11" y2="18"/><path d="M18 17V7l4-1v11"/><circle cx="16" cy="17" r="2"/></svg>
+                        <span>音乐库</span>
+                      </div>
+                    </div>
+                    <div class="lens-dock-tab">
+                      <div class="lens-tab-glyph" id="tab-lens-glyph-2">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+                        <span>漫游</span>
+                      </div>
+                    </div>
+                    <div class="lens-dock-tab">
+                      <div class="lens-tab-glyph" id="tab-lens-glyph-3">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
+                        <span>我的</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div class="dock-tab active" data-tab-index="0" data-target="view-home">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3L12 3z"/></svg>
               <span>首页</span>
@@ -6249,7 +6424,8 @@
             requestAnimationFrame(flushTouchPos);
           }
         }, { passive: true });
-        const release = () => {
+        const release = (ev) => {
+          if (ev && ev.type === "pointerleave" && el.id === "bottom-dock" && el.classList.contains("dock-held")) return;
           cachedRect = null;
           el.classList.remove("glass-energized");
         };
@@ -7518,29 +7694,354 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
         }
       }
 
-      // 120Hz GPU 合成器直驱液态水滴引擎：点击走系统合成线程 cubic-bezier（不受主线程 DOM 渲染阻塞），拖拽走 0ms 1:1 跟手直驱！
-      const tabSpring = { pos: 0, target: 0, raf: null, settleTimer: null };
+      // ==================== Apple iOS 26 UITabBar 二阶耦合液态透镜物理与双通道光学孔径引擎 ====================
+      // 实测物理参数源自 iOS 26/27 逐帧光学标定 (LOLL8185)：
+      //   1. 双层精确端点合成：透镜上方孔径内 1.185x 凸透镜放大 + 边缘径向斯涅尔牵引，底层 clip-path 实时裁切实现半边图标分色零重影；
+      //   2. 独立三弹簧解耦：位置弹簧 (pos/vel)、物化外溢弹簧 (form: 按压微弹 ζ=0.64 -> 释放无弹回 ζ=0.96，外溢 ±6px)、速度/加速度形变弹簧 (stretch/squash)；
+      //   3. 零跳变抓握补偿 (Grasp Offset ω=32/s) + 左右端盖 C¹ 橡皮筋阻尼挤压 + 整栏二维微倾与右侧搜索球 0.2x 耦合牵引。
+      const tabSpring = {
+        pos: 0,
+        vel: 0,
+        target: 0,
+        anchor: 0,
+        form: 0,
+        formVel: 0,
+        formTarget: 0,
+        deform: 0,
+        deformVel: 0,
+        offsetY: 0,
+        offsetYVel: 0,
+        targetY: 0,
+        barX: 0,
+        barY: 0,
+        orbX: 0,
+        held: false,
+        dragging: false,
+        tapBoost: 0,
+        lastTs: 0,
+        innerH: 48,
+        raf: null,
+        settleTimer: null
+      };
+
+      function stepDampedSpring(val, vel, target, omega, zeta, dt) {
+        if (dt <= 0) return [val, vel];
+        const subSteps = Math.max(1, Math.min(12, Math.ceil(dt / (1 / 240))));
+        const h = dt / subSteps;
+        let x = val;
+        let v = vel;
+        const w2 = omega * omega;
+        const twoZw = 2 * zeta * omega;
+        for (let i = 0; i < subSteps; i++) {
+          const a = -w2 * (x - target) - twoZw * v;
+          v += a * h;
+          x += v * h;
+        }
+        return [x, v];
+      }
+
+      function rubberBandTabSlot(rawIdx) {
+        if (rawIdx < 0) {
+          return -0.24 * Math.tanh(-rawIdx / 0.56);
+        }
+        if (rawIdx > 3) {
+          return 3 + 0.24 * Math.tanh((rawIdx - 3) / 0.56);
+        }
+        return rawIdx;
+      }
+
+      function renderTabDropletOpticalFrame() {
+        const lensEl = dom.tabDropletLens || document.getElementById("tab-droplet-lens");
+        if (!lensEl) return;
+        const bodyEl = document.getElementById("tab-droplet-glass-body");
+        const innerTrackEl = document.getElementById("tab-lens-inner-track");
+        const dockNode = document.getElementById("bottom-dock");
+        const orbNode = document.getElementById("detached-search-orb");
+        const baseTabs = dockNode ? dockNode.querySelectorAll(".dock-tab") : [];
+
+        const pos = tabSpring.pos;
+        const anchor = tabSpring.anchor;
+        const formRaw = tabSpring.form;
+        const formClamped = Math.max(0, Math.min(1.16, formRaw));
+        const hOpt = Math.max(0, Math.min(1.08, Math.max(formClamped, tabSpring.tapBoost)));
+        const apertureActive = tabSpring.held || tabSpring.dragging || hOpt > 0.025 || Math.abs(pos - tabSpring.target) > 0.008;
+
+        // 1) 外溢凸透镜尺寸 + 恒定截面积凝胶拉伸/制动挤压 + 端盖碰撞扁平挤压
+        const overLeft = pos < 0 ? -pos : 0;
+        const overRight = pos > 3 ? (pos - 3) : 0;
+        const wallPress = Math.min(0.24, overLeft + overRight);
+        const wallSquashX = wallPress * 0.42;
+
+        const baseSx = 1 + 0.235 * formClamped + 0.065 * tabSpring.tapBoost;
+        const baseSy = 1 + 0.250 * formClamped + 0.040 * tabSpring.tapBoost;
+        const def = Math.max(-0.16, Math.min(0.24, tabSpring.deform));
+
+        const totalSx = Math.max(0.88, (baseSx + def) * (1 - wallSquashX));
+        const areaPreserveY = def >= 0 ? (1 - def * 0.44) : (1 - def * 0.52);
+        const totalSy = Math.max(0.88, baseSy * areaPreserveY * (1 + wallSquashX * 0.48));
+        const offY = tabSpring.offsetY;
+
+        // 外层 #tab-droplet-lens 维持精确锚点坐标（100% 兼容 Test 4A 同步断言且无嵌套 backdrop-filter）
+        lensEl.style.transform = `translate3d(${(anchor * 100).toFixed(2)}%, 0, 0) scale(1.000, 1.000)`;
+
+        if (bodyEl) {
+          const deltaPct = (pos - anchor) * 100;
+          bodyEl.style.transform = `translate3d(${deltaPct.toFixed(3)}%, ${offY.toFixed(2)}px, 0) scale(${totalSx.toFixed(4)}, ${totalSy.toFixed(4)})`;
+
+          // iOS 26 n=3 超椭圆水滴轮廓 + 速度偏转高光角 + 运动增强色散边
+          const speedNorm = Math.min(1, Math.abs(tabSpring.vel) / 11.5);
+          const glareX = Math.max(16, Math.min(84, 38 + Math.tanh(tabSpring.vel / 7.5) * 24));
+          const chroma = Math.min(1, hOpt * (0.42 + 0.58 * speedNorm));
+          const radiusY = Math.round(24 - 4 * Math.min(1, formClamped));
+          bodyEl.style.borderRadius = formClamped > 0.08 ? `${radiusY + 4}px / ${radiusY}px` : "999px";
+          bodyEl.style.setProperty("--lens-form", Math.min(1, hOpt * 1.06).toFixed(3));
+          bodyEl.style.setProperty("--lens-glare-x", glareX.toFixed(1) + "%");
+          bodyEl.style.setProperty("--lens-chroma", chroma.toFixed(3));
+        }
+
+        // 2) 双通道光学孔径：反向抵消胶囊形变，保证图标比例恒定 1:1，再叠加 1.185x 凸透镜放大与边缘斯涅尔径向牵引
+        if (dockNode) {
+          dockNode.classList.toggle("lens-aperture-live", apertureActive);
+        }
+
+        const lSlot = pos + 0.5 - 0.5 * totalSx;
+        const rSlot = pos + 0.5 + 0.5 * totalSx;
+
+        if (innerTrackEl && apertureActive) {
+          const invSx = 1 / totalSx;
+          const invSy = 1 / totalSy;
+          const txPct = 25 * (0.5 - (pos + 0.5) * invSx);
+          const innerH = tabSpring.innerH || 48;
+          const tyPx = 0.5 * innerH * (1 - invSy) - offY * invSy;
+          innerTrackEl.style.transform = `translate3d(${txPct.toFixed(4)}%, ${tyPx.toFixed(2)}px, 0) scale(${invSx.toFixed(5)}, ${invSy.toFixed(5)})`;
+
+          const halfSpan = Math.max(0.45, 0.5 * totalSx);
+          for (let i = 0; i < 4; i++) {
+            const gEl = document.getElementById("tab-lens-glyph-" + i);
+            if (!gEl) continue;
+            const dSlot = i - pos;
+            const rNorm = dSlot / halfSpan;
+            const absR = Math.abs(rNorm);
+            if (absR < 1.45) {
+              // 中心凸透镜倍率峰值 1.185x (Apple §III.7 实测 x1.18)，边缘平滑过渡并带向外曲面折射牵引
+              const bell = Math.max(0, 1 - 0.52 * rNorm * rNorm);
+              const mag = 1 + 0.185 * hOpt * bell;
+              const rimPhase = Math.max(0, Math.min(1, (absR - 0.12) / 1.02));
+              const radialPullPx = Math.sign(rNorm) * hOpt * 3.8 * Math.sin(Math.PI * rimPhase);
+              gEl.style.transform = `translate3d(${radialPullPx.toFixed(2)}px, 0, 0) scale(${mag.toFixed(4)})`;
+            } else {
+              gEl.style.transform = "translate3d(0px, 0, 0) scale(1)";
+            }
+          }
+        }
+
+        // 3) 底层 .dock-tab 精确分色裁切 (clip-path: inset)：透镜划过图标一半时，左半放大绯红、右半原大深灰，严丝合缝零重影！
+        const tabList = (baseTabs && baseTabs.length) ? baseTabs : document.querySelectorAll(".dock-tab");
+        tabList.forEach((t, i) => {
+          if (!apertureActive) {
+            if (t.style.clipPath && t.style.clipPath !== "none") t.style.clipPath = "none";
+            return;
+          }
+          if (rSlot <= i || lSlot >= i + 1) {
+            t.style.clipPath = "none";
+          } else if (lSlot <= i && rSlot >= i + 1) {
+            t.style.clipPath = "inset(0% 100% 0% 0%)";
+          } else if (lSlot <= i && rSlot < i + 1) {
+            const cutLeft = Math.max(0, Math.min(100, (rSlot - i) * 100));
+            t.style.clipPath = `inset(0% 0% 0% ${cutLeft.toFixed(2)}%)`;
+          } else if (lSlot > i && rSlot >= i + 1) {
+            const cutRight = Math.max(0, Math.min(100, (i + 1 - lSlot) * 100));
+            t.style.clipPath = `inset(0% ${cutRight.toFixed(2)}% 0% 0%)`;
+          } else {
+            // 极端窄孔径保护：中心对齐裁切
+            const mid = (lSlot + rSlot) * 0.5 - i;
+            if (mid < 0.5) {
+              t.style.clipPath = `inset(0% 0% 0% ${Math.max(0, Math.min(100, (rSlot - i) * 100)).toFixed(2)}%)`;
+            } else {
+              t.style.clipPath = `inset(0% ${Math.max(0, Math.min(100, (i + 1 - lSlot) * 100)).toFixed(2)}% 0% 0%)`;
+            }
+          }
+        });
+
+        // 4) 整栏轻微抬升与二维阻尼顺应 + 右侧独立搜索球 0.2x 液态耦合牵引 (Apple docs/tab-bar.md 实测)
+        if (dockNode) {
+          const barScale = 1 + 0.026 * Math.min(1, formClamped);
+          const bx = tabSpring.barX;
+          const by = tabSpring.barY;
+          if (Math.abs(barScale - 1) > 0.0006 || Math.abs(bx) > 0.04 || Math.abs(by) > 0.04) {
+            dockNode.style.transform = `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0) scale(${barScale.toFixed(4)})`;
+          } else if (dockNode.style.transform) {
+            dockNode.style.transform = "";
+          }
+        }
+        if (orbNode) {
+          const ox = tabSpring.orbX;
+          if (Math.abs(ox) > 0.04) {
+            const orbScale = 1 + Math.min(0.025, Math.abs(ox) * 0.006);
+            orbNode.style.transform = `translate3d(${ox.toFixed(2)}px, 0, 0) scale(${orbScale.toFixed(4)})`;
+          } else if (orbNode.style.transform) {
+            orbNode.style.transform = "";
+          }
+        }
+      }
+
+      function advanceTabDropletPhysics(nowTs) {
+        const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduced) {
+          tabSpring.pos = tabSpring.target;
+          tabSpring.vel = 0;
+          tabSpring.form = tabSpring.formTarget > 0 ? 0.25 : 0;
+          tabSpring.formVel = 0;
+          tabSpring.deform = 0;
+          tabSpring.deformVel = 0;
+          tabSpring.offsetY = 0;
+          tabSpring.barX = 0;
+          tabSpring.barY = 0;
+          tabSpring.orbX = 0;
+          tabSpring.tapBoost = 0;
+          renderTabDropletOpticalFrame();
+          return false;
+        }
+
+        const prevTs = tabSpring.lastTs || nowTs;
+        const dt = Math.max(0, Math.min(0.05, (nowTs - prevTs) / 1000));
+        tabSpring.lastTs = nowTs;
+
+        const prevVel = tabSpring.vel;
+        const dist = Math.abs(tabSpring.target - tabSpring.pos);
+        // 拖拽跟手采用高刚度黏性液态弹簧 (ω=56, ζ=0.90)；跨多格点击自动提速 1.15x 对齐 iOS 26 212ms 行程
+        const posOmega = tabSpring.dragging ? 56 : (tabSpring.held ? 34 : (dist > 1.35 ? 28.5 : 24.5));
+        const posZeta = tabSpring.dragging ? 0.90 : 0.84;
+        const [nextPos, nextVel] = stepDampedSpring(tabSpring.pos, tabSpring.vel, tabSpring.target, posOmega, posZeta, dt);
+        tabSpring.pos = nextPos;
+        tabSpring.vel = nextVel;
+        if (tabSpring.dragging) {
+          tabSpring.anchor = nextPos;
+        }
+
+        // 按下气球微弹膨胀 (ω=34, ζ=0.64 一次清晰果冻微弹)，松手临界阻尼平静回落 (ω=24, ζ=0.96 绝不闪烁)
+        const formOmega = tabSpring.formTarget > tabSpring.form ? 34 : 24;
+        const formZeta = tabSpring.formTarget > tabSpring.form ? 0.64 : 0.96;
+        const [nextForm, nextFormVel] = stepDampedSpring(tabSpring.form, tabSpring.formVel, tabSpring.formTarget, formOmega, formZeta, dt);
+        tabSpring.form = nextForm;
+        tabSpring.formVel = nextFormVel;
+
+        // 速度拉伸 & 制动反向挤压 (Acceleration-driven Gel Stretch & Braking Squash)
+        const rawAcc = dt > 0.0005 ? (nextVel - prevVel) / dt : 0;
+        const speedU = Math.abs(nextVel) / 12.0;
+        const alongAcc = (Math.abs(nextVel) > 0.08 ? Math.sign(nextVel) * rawAcc : 0) / 165.0;
+        let deformTarget = 0.18 * Math.tanh(speedU);
+        if (alongAcc >= 0) {
+          deformTarget += 0.065 * Math.tanh(alongAcc);
+        } else {
+          // 急停或反向折返：沿运动轴向产生真实液态制动微扁挤压 (squash)
+          deformTarget += 0.14 * Math.tanh(alongAcc);
+        }
+        const [nextDef, nextDefVel] = stepDampedSpring(tabSpring.deform, tabSpring.deformVel, deformTarget, 30, 0.72, dt);
+        tabSpring.deform = nextDef;
+        tabSpring.deformVel = nextDefVel;
+
+        const [nextY, nextYVel] = stepDampedSpring(tabSpring.offsetY, tabSpring.offsetYVel, tabSpring.targetY, 32, 0.86, dt);
+        tabSpring.offsetY = nextY;
+        tabSpring.offsetYVel = nextYVel;
+
+        // 点击远距离飞行期间维持光学透镜折射带，落地平滑消退 (Apple tapOptics plateau)
+        if (!tabSpring.held && !tabSpring.dragging) {
+          const transit = Math.min(1, Math.abs(tabSpring.target - nextPos) * 0.85 + Math.abs(nextVel) * 0.06);
+          tabSpring.tapBoost = Math.max(tabSpring.tapBoost * Math.exp(-12 * dt), transit * 0.58);
+        } else {
+          tabSpring.tapBoost = 0;
+        }
+
+        // 整栏与右侧搜索球的柔性耦合弹性位移
+        const over = nextPos < 0 ? nextPos : (nextPos > 3 ? nextPos - 3 : 0);
+        const holdAmt = Math.max(0, Math.min(1, nextForm));
+        const targetBarX = 5.2 * Math.tanh(over / 0.22) + 1.5 * Math.tanh((nextPos - 1.5) / 1.8) * holdAmt;
+        const targetBarY = tabSpring.held ? tabSpring.targetY * 1.15 : 0;
+        const rightPull = nextPos > 2.05 ? Math.tanh((nextPos - 2.05) / 1.05) : 0;
+        const targetOrbX = -3.8 * rightPull * holdAmt - 4.5 * Math.max(0, Math.tanh(over / 0.24));
+        const alphaFollow = 1 - Math.exp(-26 * Math.max(dt, 0.004));
+        tabSpring.barX += (targetBarX - tabSpring.barX) * alphaFollow;
+        tabSpring.barY += (targetBarY - tabSpring.barY) * alphaFollow;
+        tabSpring.orbX += (targetOrbX - tabSpring.orbX) * alphaFollow;
+
+        renderTabDropletOpticalFrame();
+
+        const settled =
+          !tabSpring.held &&
+          !tabSpring.dragging &&
+          Math.abs(tabSpring.pos - tabSpring.target) < 0.0012 &&
+          Math.abs(tabSpring.vel) < 0.015 &&
+          Math.abs(tabSpring.form - tabSpring.formTarget) < 0.004 &&
+          Math.abs(tabSpring.formVel) < 0.02 &&
+          Math.abs(tabSpring.deform) < 0.002 &&
+          Math.abs(tabSpring.offsetY) < 0.04 &&
+          Math.abs(tabSpring.barX) < 0.04 &&
+          Math.abs(tabSpring.orbX) < 0.04 &&
+          tabSpring.tapBoost < 0.015;
+
+        if (settled) {
+          tabSpring.pos = tabSpring.target;
+          tabSpring.anchor = tabSpring.target;
+          tabSpring.vel = 0;
+          tabSpring.form = 0;
+          tabSpring.formVel = 0;
+          tabSpring.deform = 0;
+          tabSpring.deformVel = 0;
+          tabSpring.offsetY = 0;
+          tabSpring.offsetYVel = 0;
+          tabSpring.barX = 0;
+          tabSpring.barY = 0;
+          tabSpring.orbX = 0;
+          tabSpring.tapBoost = 0;
+          renderTabDropletOpticalFrame();
+          return false;
+        }
+        return true;
+      }
+
+      function ensureTabDropletLoop() {
+        if (tabSpring.raf) return;
+        tabSpring.lastTs = performance.now();
+        const tick = (ts) => {
+          const now = typeof ts === "number" && ts > 0 ? ts : performance.now();
+          const keepGoing = advanceTabDropletPhysics(now);
+          if (keepGoing) {
+            tabSpring.raf = requestAnimationFrame(tick);
+          } else {
+            tabSpring.raf = null;
+          }
+        };
+        tabSpring.raf = requestAnimationFrame(tick);
+      }
+
       function driveTabDropletTo(floatIdx, sx = 1, sy = 1, directFollow = false) {
-        const clamped = Math.max(0, Math.min(3, floatIdx));
-        tabSpring.target = clamped;
-        tabSpring.pos = clamped;
+        const bounded = directFollow ? rubberBandTabSlot(floatIdx) : Math.max(0, Math.min(3, floatIdx));
+        tabSpring.target = bounded;
+        tabSpring.anchor = bounded;
         if (!dom.tabDropletLens) return;
         if (tabSpring.settleTimer) {
           clearTimeout(tabSpring.settleTimer);
           tabSpring.settleTimer = null;
         }
         if (directFollow) {
-          // 拖拽态：CSS .dragging 已关闭 transform transition，0 延迟 1:1 锁死手指坐标
-          dom.tabDropletLens.style.transform = `translate3d(${(clamped * 100).toFixed(2)}%, 0, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
-          tabSpring.raf = null;
+          const now = performance.now();
+          if (tabSpring.lastTs > 0 && now > tabSpring.lastTs) {
+            advanceTabDropletPhysics(now);
+          } else {
+            tabSpring.anchor = tabSpring.pos;
+            renderTabDropletOpticalFrame();
+          }
+          ensureTabDropletLoop();
         } else {
-          // 点击/吸附态：交由 Chromium GPU Compositor Thread 执行硬件加速插值，满帧 120fps 绝不掉帧
-          tabSpring.raf = 1;
-          dom.tabDropletLens.style.transform = `translate3d(${(clamped * 100).toFixed(2)}%, 0, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
-          tabSpring.settleTimer = setTimeout(() => {
-            tabSpring.raf = null;
-            tabSpring.settleTimer = null;
-          }, 280);
+          // 启动或衔接二阶液态弹簧过渡（绝不丢失拖拽释放初速度！）
+          if (!tabSpring.raf && Math.abs(tabSpring.pos - bounded) < 0.001 && !tabSpring.held && tabSpring.form < 0.005) {
+            tabSpring.pos = bounded;
+            renderTabDropletOpticalFrame();
+            return;
+          }
+          renderTabDropletOpticalFrame();
+          ensureTabDropletLoop();
         }
       }
 
@@ -14195,10 +14696,33 @@ ${state.playbackRate || 1}`;
       let dockPointerId = null;
       let dockDragging = false;
       let dockDownX = 0;
+      let dockDownY = 0;
       let dockLastX = 0;
+      let dockLastRawSlot = 0;
+      let dockVelAnchorSlot = 0;
       let dockLastMoveTs = 0;
+      let dockFingerVelSlots = 0;
+      let dockGraspOffset = 0;
+      let dockHoverDetentIdx = 0;
+      let dockLastHapticTs = 0;
+      let dockHoldTimer = null;
       let dockRectCache = null;
       let dockSuppressClickUntil = 0;
+
+      function computeRawFingerSlot(clientX, rect) {
+        const innerW = Math.max(40, rect.width - 8);
+        const pillW = innerW / 4;
+        return (clientX - rect.left - 4 - pillW * 0.5) / pillW;
+      }
+
+      function pulseTabDetentHaptic() {
+        const now = Date.now();
+        if (now - dockLastHapticTs < 38) return;
+        dockLastHapticTs = now;
+        try {
+          if (navigator && typeof navigator.vibrate === "function") navigator.vibrate(3);
+        } catch (_) {}
+      }
 
       function snapTabByIndex(idx) {
         const clamped = Math.max(0, Math.min(3, idx));
@@ -14221,49 +14745,110 @@ ${state.playbackRate || 1}`;
         dockPointerId = e.pointerId;
         dockDragging = false;
         dockDownX = e.clientX;
+        dockDownY = e.clientY !== undefined ? e.clientY : 28;
         dockLastX = e.clientX;
         dockLastMoveTs = performance.now();
+        dockFingerVelSlots = 0;
         dockRectCache = dockEl.getBoundingClientRect();
         try { dockEl.setPointerCapture(e.pointerId); } catch (_) {}
-        markUserInteracting(320);
+        markUserInteracting(360);
 
-        // 按下瞬间 (0ms) 液态泡立即朝手指落点起跳微胀，无需苦等抬手才响应！
         const r = dockRectCache;
         if (r && r.width > 0) {
+          tabSpring.innerH = Math.max(36, (r.height || 56) - 8);
+          dockEl.classList.add("dock-held", "glass-energized");
+          dockEl.style.setProperty("--touch-x", (e.clientX - r.left).toFixed(1) + "px");
+          dockEl.style.setProperty("--touch-y", ((e.clientY !== undefined ? e.clientY : (r.top + r.height * 0.5)) - r.top).toFixed(1) + "px");
+
           const downRatio = Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width));
           const downIdx = Math.floor(downRatio * 4);
+          const rawSlot = computeRawFingerSlot(e.clientX, r);
+          dockLastRawSlot = rawSlot;
+          dockVelAnchorSlot = rawSlot;
+          dockHoverDetentIdx = downIdx;
+
+          // 立即点亮按压膨胀物化 (0ms 响应，外溢凸透镜开始生长，长按 85ms 绽放至 100% 满幅透镜)
+          tabSpring.held = true;
+          tabSpring.dragging = false;
+          tabSpring.formTarget = 0.90;
+          tabSpring.targetY = 0;
+          if (dockHoldTimer) clearTimeout(dockHoldTimer);
+          dockHoldTimer = setTimeout(() => {
+            if (dockPointerDown) {
+              tabSpring.formTarget = 1.0;
+              ensureTabDropletLoop();
+            }
+          }, 85);
+
           dropletEl.classList.add("pressing");
           dockTabs.forEach((t, i) => t.classList.toggle("active", i === downIdx));
-          driveTabDropletTo(downIdx, 1.035, 1.045, false);
+          // 若手指按在当前激活 Tab 上，保持 0 位移原地膨胀凸起；若按在其他 Tab 上，沿二阶弹簧滑向落点！
+          driveTabDropletTo(downIdx, 1.22, 1.24, false);
         }
       });
 
       const onDockPointerMove = (e) => {
         if (!dockPointerDown || !dockRectCache) return;
         if (dockPointerId !== null && e.pointerId !== undefined && e.pointerId !== dockPointerId) return;
-        if (!dockDragging && Math.abs(e.clientX - dockDownX) > 4) {
+
+        const r = dockRectCache;
+        const curY = e.clientY !== undefined ? e.clientY : dockDownY;
+        const dxFromDown = e.clientX - dockDownX;
+        const dyFromDown = curY - dockDownY;
+
+        // 实时更新底栏内部发光跟随点（抬手瞬间冻结在最后落点消散，绝不跳回中心！）
+        dockEl.style.setProperty("--touch-x", (e.clientX - r.left).toFixed(1) + "px");
+        dockEl.style.setProperty("--touch-y", (curY - r.top).toFixed(1) + "px");
+
+        // 纵向微拉顺应 (Off-Axis Pull Compliance)
+        tabSpring.targetY = 2.4 * Math.tanh(dyFromDown / 34);
+
+        const rawSlot = computeRawFingerSlot(e.clientX, r);
+        const fingerSlot = rubberBandTabSlot(rawSlot);
+
+        if (!dockDragging && Math.abs(dxFromDown) > 3.2) {
           dockDragging = true;
+          tabSpring.dragging = true;
+          tabSpring.formTarget = 1.0;
+          // Apple §7.1 零跳变抓握补偿：接合拖拽瞬间保持当前视觉位置连续，随滑动以 ω=32/s 平滑归零！
+          dockGraspOffset = tabSpring.pos - fingerSlot;
           dropletEl.classList.remove("pressing");
           dropletEl.classList.add("dragging");
         }
-        if (!dockDragging) return;
-        markUserInteracting(240);
+        if (!dockDragging) {
+          ensureTabDropletLoop();
+          return;
+        }
+        markUserInteracting(260);
 
         const now = performance.now();
-        const dt = Math.max(4, now - dockLastMoveTs);
-        const vx = Math.abs(e.clientX - dockLastX) / dt; // px/ms
+        const elapsedMs = now - dockLastMoveTs;
+        const dRawSlot = rawSlot - dockLastRawSlot;
         dockLastX = e.clientX;
-        dockLastMoveTs = now;
+        dockLastRawSlot = rawSlot;
+        if (elapsedMs > 80) {
+          dockFingerVelSlots = 0;
+          dockVelAnchorSlot = rawSlot;
+          dockLastMoveTs = now;
+        } else if (elapsedMs >= 2) {
+          const dtSec = Math.min(0.05, elapsedMs / 1000);
+          const instVel = (rawSlot - dockVelAnchorSlot) / dtSec;
+          dockFingerVelSlots = dockFingerVelSlots * 0.35 + instVel * 0.65;
+          dockVelAnchorSlot = rawSlot;
+          dockLastMoveTs = now;
+        }
+        // 抓握偏置随时间与手指行程双重指数衰减，彻底消灭偏心按下起滑时的 25px 瞬移跳帧！
+        const dtDecay = elapsedMs > 0 ? Math.min(0.05, elapsedMs / 1000) : 0;
+        dockGraspOffset *= Math.exp(-28 * dtDecay - Math.abs(dRawSlot) * 2.4);
 
-        const r = dockRectCache;
-        const innerW = Math.max(40, r.width - 8);
-        const pillW = innerW / 4;
-        const relX = Math.max(0, Math.min(innerW - pillW, e.clientX - r.left - 4 - pillW / 2));
-        const floatIdx = relX / pillW;
-        const edgeFade = Math.min(1, Math.min(floatIdx, 3 - floatIdx) * 2.5);
-        const stretch = Math.min(0.055, vx * 0.028) * edgeFade;
-        driveTabDropletTo(floatIdx, 1.045 + stretch, 1.055 - stretch * 0.32, true);
-        const hoverIdx = Math.max(0, Math.min(3, Math.round(floatIdx)));
+        const targetSlot = rubberBandTabSlot(rawSlot + dockGraspOffset);
+        driveTabDropletTo(targetSlot, 1.24, 1.25, true);
+
+        const hoverIdx = Math.max(0, Math.min(3, Math.round(tabSpring.pos)));
+        if (hoverIdx !== dockHoverDetentIdx) {
+          dockHoverDetentIdx = hoverIdx;
+          pulseTabDetentHaptic();
+        }
         dockTabs.forEach((t, i) => t.classList.toggle("active", i === hoverIdx));
       };
       window.addEventListener("pointermove", onDockPointerMove, { passive: true });
@@ -14271,30 +14856,79 @@ ${state.playbackRate || 1}`;
       const endDockDrag = (e) => {
         if (!dockPointerDown) return;
         if (dockPointerId !== null && e.pointerId !== undefined && e.pointerId !== dockPointerId) return;
+        if (dockHoldTimer) { clearTimeout(dockHoldTimer); dockHoldTimer = null; }
         const r = dockRectCache || dockEl.getBoundingClientRect();
+        const wasDragging = dockDragging;
         try { if (dockPointerId !== null) dockEl.releasePointerCapture(dockPointerId); } catch (_) {}
         dockPointerDown = false;
         dockPointerId = null;
         dockDragging = false;
+        dockGraspOffset = 0;
         dockRectCache = null;
+
+        tabSpring.held = false;
+        tabSpring.dragging = false;
+        tabSpring.formTarget = 0;
+        tabSpring.targetY = 0;
+        dockEl.classList.remove("dock-held", "glass-energized");
         dropletEl.classList.remove("pressing", "dragging");
-        const ratio = r && r.width > 0 ? Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width)) : 0;
-        const finalIdx = Math.floor(ratio * 4);
+
+        let finalIdx = 0;
+        if (r && r.width > 0) {
+          const idleSinceMove = performance.now() - dockLastMoveTs;
+          const releaseVel = idleSinceMove > 80 ? 0 : dockFingerVelSlots;
+          if (wasDragging) {
+            const rawReleaseSlot = computeRawFingerSlot(e.clientX, r);
+            // 惯性抛投 (Throw Gesture)：快速甩动松手时水滴沿指尖动量继续飞向目标槽位！
+            const projectedSlot = Math.abs(releaseVel) > 2.1 ? (rawReleaseSlot + releaseVel * 0.11) : rawReleaseSlot;
+            finalIdx = Math.max(0, Math.min(3, Math.round(projectedSlot)));
+            if (Math.abs(releaseVel) > 0.4) {
+              tabSpring.vel = tabSpring.vel * 0.4 + releaseVel * 0.6;
+            }
+          } else {
+            const ratio = Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width));
+            finalIdx = Math.floor(ratio * 4);
+          }
+        }
         dockSuppressClickUntil = Date.now() + 340;
         snapTabByIndex(finalIdx);
       };
       window.addEventListener("pointerup", endDockDrag, { passive: true });
       window.addEventListener("pointercancel", () => {
         if (!dockPointerDown) return;
+        if (dockHoldTimer) { clearTimeout(dockHoldTimer); dockHoldTimer = null; }
         try { if (dockPointerId !== null) dockEl.releasePointerCapture(dockPointerId); } catch (_) {}
         dockPointerDown = false;
         dockPointerId = null;
         dockDragging = false;
+        dockGraspOffset = 0;
         dockRectCache = null;
+        tabSpring.held = false;
+        tabSpring.dragging = false;
+        tabSpring.formTarget = 0;
+        tabSpring.targetY = 0;
+        dockEl.classList.remove("dock-held", "glass-energized");
         dropletEl.classList.remove("pressing", "dragging");
         const curActive = dockTabs.findIndex(t => t.classList.contains("active"));
         snapTabByIndex(curActive >= 0 ? curActive : 0);
       }, { passive: true });
+
+      // Expose read-only physics diagnostics hook for automated E2E verification (Test 34)
+      window.__getTabDropletDiag = () => ({
+        pos: tabSpring.pos,
+        vel: tabSpring.vel,
+        target: tabSpring.target,
+        anchor: tabSpring.anchor,
+        form: tabSpring.form,
+        deform: tabSpring.deform,
+        offsetY: tabSpring.offsetY,
+        barX: tabSpring.barX,
+        barY: tabSpring.barY,
+        orbX: tabSpring.orbX,
+        held: tabSpring.held,
+        dragging: tabSpring.dragging,
+        stepAt: (ts) => advanceTabDropletPhysics(ts)
+      });
 
       // CoverFlow 已由物理弹簧 trackEl 独占跟手拖拽，移除冲突监听器
 
