@@ -1,6 +1,6 @@
 # LGMP
 
-基于 **iOS 26 五层单边折射液态玻璃（Liquid Glass）** 光学设计与 **Android 原生 MediaSession / vivo OriginOS 7 原子岛合作控制器（`vivomusicmix`）** 的轻量音乐播放器。
+基于 **WebGL2 SDF 实时液态玻璃（Liquid Glass）双层折射光学引擎** 与 **Android 原生跨厂商灵动岛架构（vivo OriginOS 7 原子岛 / 小米澎湃 OS 3 超级岛 / OPPO ColorOS 15–16 流体云）** 的轻量音乐播放器。
 
 ## 下载与使用
 
@@ -10,15 +10,16 @@
 
 ## 核心特性
 
-1. **iOS 26 Liquid Glass 光学交互与 1–120Hz LTPO 自适应能效**
-   - 锁定浅色基底（`#F5F5F7`）与 Apple Music 经典绯红主色（`#FA233B`），在悬浮迷你播放条、底部导航栏与独立搜索球实现五层单边折射液态玻璃。
-   - 播放页支持基于 WebAudio `AnalyserNode` 实时频谱与鼓点包络驱动的流光背景律动，收起播放页或息屏时自动断连渲染回路（暂停/闲置态 0% CPU/GPU 占用）。
-   - 支持双语歌词、YRC 逐字平滑扫光、K-Pop 罗马音对齐、歌词时间轴微调、10 档双向倍速（`0.8x–1.5x`）、横屏舞台模式、IndexedDB 离线缓存与网易云歌单/云盘/心动模式。
+1. **WebGL2 SDF 液态玻璃光学引擎与 60/120Hz 高刷物理交互**
+   - 底栏三件套（悬浮迷你播放条、四标签导航栏、独立搜索球）基于 WebGL2 实时有向距离场（SDF）双层折射着色器与 480Hz 子步双弹簧运动引擎驱动，支持长按凸起水晶透镜、跨图标实时唇缘折射、向下滚动自动折叠成胶囊球。
+   - 进度条与音量条配备 3 倍密度光线追踪液态水滴滑块（`drawGrip`），浮层菜单与辅助胶囊配备 2D 圆角矩形 SDF 斯涅尔位移透镜与光学散焦防透底设计。
+   - 播放页支持基于 WebAudio `AnalyserNode`（`-82dB ~ -16dB` 宽动态范围）与鼓点包络驱动的 60fps 流体光效背景律动；全屏播放展开时底层 WebGL2 Dock 自动休眠，息屏或收起时 0% 后台渲染占用。
+   - 支持网易云官方登录/凭证同步、双语歌词、YRC 逐字平滑扫光、K-Pop 罗马音对齐、歌词时间轴微调、10 档双向倍速（`0.8x–1.5x`）、横屏双栏舞台模式、5 段声学均衡器、IndexedDB 离线缓存、歌单多选与音乐云盘。
 
-2. **vivo OriginOS 7 原子岛与锁屏深度适配**
-   - 通过 `LiuliMediaBrowserService` 映射 `com.vivo.musicwidgetmix.support.service` 合作控制器通道，注入 `support_event = 4095L` 全量能力掩码、`HeartRating` 红心收藏双向同步、播放列表浏览树（`vivomusicmix_current_list` / `vivomusicmix_favorite_list`）及 `vivomusicmix.extra.lrc_change` 整首歌词推送。
-   - **不可变曲目元数据隔离**：严格固定 `MediaMetadata` 真实歌名/歌手/专辑，逐行通知栏歌词独立走 `refreshNotificationOnly()`，避免后台 WebView 冻结后原子岛歌词重置或卡在首行。
-   - **全生命周期握手与声学输出延迟锁相**：在 `暂停 -> 播放`、`onGetRoot`、`onLoadChildren`、以及播放中上滑回桌面（`KeepAliveWebView.onWindowVisibilityChanged`）节点执行无封面抖动的 `LrcConfirmTask` 握手；实时扣除 WebAudio `baseLatency + outputLatency` 硬件缓冲延迟，起播 `0.000s` 主线程预填充对齐 + `85ms` 闭环相位锁定。
+2. **跨厂商原生灵动岛与锁屏深度适配**
+   - **vivo OriginOS 7 原子岛**：通过 `LiuliMediaBrowserService` 对接 `com.vivo.musicwidgetmix.support.service` 合作控制器，支持 `support_event = 4095L` 全量能力掩码、`HeartRating` 红心双向同步、`onGetRoot` 零重置握手、未缓存新歌 `0ms` 引导歌词与 WebAudio 声学输出延迟闭环锁相。
+   - **小米澎湃 OS 3 超级岛**：支持 `MediaStyle` 媒体超级岛、免白名单 Android 16 `ProgressStyle` 实时歌词超级岛与 Shizuku 焦点双行歌词增强。
+   - **OPPO ColorOS 15 / 16 流体云**：支持多轨实时歌词载荷与会话代数防抖同步。
 
 ## 目录结构
 
@@ -27,12 +28,12 @@ LGMP/
 ├── web/
 │   └── liquid_glass_music_player.html   # 单文件完整前端播放器源码
 ├── android/
-│   ├── AndroidManifest.xml              # Android 组件与 vivomusicmix 服务声明
+│   ├── AndroidManifest.xml              # Android 组件与跨厂商灵动岛权限/服务声明
 │   ├── assets/index.html                # WebView 内置前端资源（与 web/ 同步）
 │   ├── res/                             # 自适应图标、通知栏矢量图标与主题样式
-│   └── smali/                           # 原生 MediaSession / 原子岛桥接 / GZIP 网络层
+│   └── smali/                           # 原生 MediaSession / 跨厂商灵动岛桥接 / GZIP 网络层
 ├── scripts/
-│   └── build_apk.py                     # 可复现 APK 编译、4字节对齐与 V2/V3 签名脚本
+│   └── build_apk.py                     # 可复现 APK 编译、4 字节对齐与 V2/V3 签名脚本
 └── releases/
     └── LGMP.apk                         # 已签名的 Android 安装包
 ```
