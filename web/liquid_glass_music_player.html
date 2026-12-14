@@ -5184,7 +5184,8 @@
     }
 
     /* Ensure page scroll containers clear the taller 洄声 two-tier dock */
-    .main-tab-page {
+    .main-tab-page,
+    .playlist-detail-page {
       padding-bottom: calc(var(--hs-base-bottom) + 34 * var(--hs-u)) !important;
     }
 
@@ -20429,7 +20430,40 @@ ${state.playbackRate || 1}`;
           return 1 + 0.048 * Math.min(1.04, Math.max(0, pressure));
         }
 
-        window.__LGMPDockMotionCore = { LensProfile, drawGrip, createTabMotion, fitTabLens, tabRailScale, tabInkOffset };
+        function computeActivePageRoots(shellEl) {
+          const pld = document.getElementById("playlist-detail-page");
+          if (pld && (pld.classList.contains("open") || pld.classList.contains("active"))) {
+            return [pld];
+          }
+          const scope = shellEl || document;
+          const pages = scope.querySelectorAll(".main-tab-page");
+          for (let i = 0; i < pages.length; i++) {
+            if (pages[i].classList.contains("active")) return [pages[i]];
+          }
+          for (const id of ["view-home", "view-library", "view-roam", "view-lab"]) {
+            const el = document.getElementById(id);
+            if (el && el.classList.contains("active")) return [el];
+          }
+          return [];
+        }
+
+        function normalizeNodeRectForRoot(rawRect, rootRect, refRect) {
+          if (!rootRect || !refRect || rootRect.width < 10 || refRect.width < 10 || rootRect.height < 10 || refRect.height < 10) {
+            return rawRect;
+          }
+          const sx = refRect.width / rootRect.width;
+          const sy = refRect.height / rootRect.height;
+          if (Math.abs(rootRect.left - refRect.left) < 0.25 && Math.abs(rootRect.top - refRect.top) < 0.25 && Math.abs(sx - 1) < 0.002 && Math.abs(sy - 1) < 0.002) {
+            return rawRect;
+          }
+          const left = refRect.left + (rawRect.left - rootRect.left) * sx;
+          const top = refRect.top + (rawRect.top - rootRect.top) * sy;
+          const width = rawRect.width * sx;
+          const height = rawRect.height * sy;
+          return { left, top, right: left + width, bottom: top + height, width, height };
+        }
+
+        window.__LGMPDockMotionCore = { LensProfile, drawGrip, createTabMotion, fitTabLens, tabRailScale, tabInkOffset, computeActivePageRoots, normalizeNodeRectForRoot };
 
         const canvas = document.getElementById("dock-webgl-lens");
         const miniEl = document.getElementById("floating-mini-player");
@@ -20913,14 +20947,9 @@ ${state.playbackRate || 1}`;
           const th = document.body.getAttribute("data-theme") || document.documentElement.getAttribute("data-theme") || "";
           return th === "dark" || th === "navy";
         }
-        function getActivePageRoots() {
-          const roots = [];
-          const activeMain = appShell.querySelector(".main-tab-page.active");
-          if (activeMain) roots.push(activeMain);
-          const pld = document.getElementById("playlist-detail-page");
-          if (pld && (pld.classList.contains("open") || pld.classList.contains("active"))) roots.push(pld);
-          return roots;
-        }
+        const mainTabsContainer = appShell.querySelector(".main-tabs-container");
+
+        function getActivePageRoots() { return computeActivePageRoots(appShell); }
 
         function capture() {
           syncContainerUnit();
@@ -20934,23 +20963,54 @@ ${state.playbackRate || 1}`;
           }
           ctx.setTransform(w / box.width, 0, 0, h / box.height, 0, 0);
           const dark = isDarkMode();
-          ctx.fillStyle = dark ? "#0b0e17" : "#ffffff";
+          const roots = getActivePageRoots();
+          let pageBg = dark ? "#051634" : "#ffffff";
+          const bgProbeEl = roots[0] || appShell;
+          if (bgProbeEl) {
+            const rawBg = getComputedStyle(bgProbeEl).backgroundColor;
+            if (rawBg && rawBg !== "rgba(0, 0, 0, 0)" && rawBg !== "transparent") pageBg = rawBg;
+          }
+          ctx.fillStyle = pageBg;
           ctx.fillRect(0, 0, box.width, box.height);
 
           const intersects = (r) => r.bottom > box.top && r.top < box.bottom && r.right > box.left && r.left < box.right && r.width > 0.5 && r.height > 0.5;
-          const roots = getActivePageRoots();
-          const selector = "img,.album-square-card,.album-square-cover,.daily-hero-banner,.daily-front-cover,.daily-play-pill,.pl-card,.pl-cover,.song-row,.song-thumb,.track-row,.track-cover,.artist-card,.artist-avatar,.roam-stage-card,.card-panel,.glass-surface-card,.quick-pill,.hot-tag,button,h1,h2,h3,p,span,strong,small,b,.cf-card,.cf-cover,.pld-track-row";
+          const refRect = (mainTabsContainer || appShell).getBoundingClientRect();
+          const selector = "img,.square-card,.square-art,.square-title,.square-sub,.album-square-card,.album-square-cover,.daily-hero-banner,.daily-front-cover,.daily-play-pill,.profile-hero-banner,.profile-sheet-body,.profile-pl-row,.profile-pl-cover,.profile-pl-title,.profile-pl-sub,.pl-card,.pl-cover,.song-row,.song-thumb,.track-row,.track-item,.track-cover,.track-art-thumb,.track-title-text,.track-sub-text,.artist-card,.artist-avatar,.roam-stage-card,.roam-cover-box,.roam-track-title,.roam-track-artist,.card-panel,.glass-surface-card,.quick-tile-box,.quick-pill,.hot-tag,button,h1,h2,h3,p,span,strong,small,b,.cf-item,.cf-cover-box,.cf-card,.cf-cover,.pld-hero-wrap,.pld-track-row,.pld-track-num,.pld-track-thumb,.pld-track-title,.pld-track-sub";
 
           for (const root of roots) {
+            const rootRect = root.getBoundingClientRect();
+            const visCache = new Map();
+            const isEffectivelyVisible = (node) => {
+              let cur = node;
+              while (cur && cur !== root) {
+                if (visCache.has(cur)) {
+                  if (!visCache.get(cur)) return false;
+                  break;
+                }
+                const c = getComputedStyle(cur);
+                const ok = c.display !== "none" && c.visibility !== "hidden" && parseFloat(c.opacity) >= 0.05;
+                visCache.set(cur, ok);
+                if (!ok) return false;
+                cur = cur.parentElement;
+              }
+              return true;
+            };
             const nodes = root.querySelectorAll(selector);
             for (const el of nodes) {
-              if (el.offsetParent === null && getComputedStyle(el).position !== "fixed") continue;
-              const r = el.getBoundingClientRect();
-              if (!intersects(r)) continue;
-              const x = r.left - box.left, y = r.top - box.top;
               const css = getComputedStyle(el);
+              if (el.offsetParent === null && css.position !== "fixed") continue;
               if (css.visibility === "hidden" || parseFloat(css.opacity) < 0.05) continue;
-              const rawRadius = css.borderTopLeftRadius || "0";
+              const r = normalizeNodeRectForRoot(el.getBoundingClientRect(), rootRect, refRect);
+              if (!intersects(r)) continue;
+              if (!isEffectivelyVisible(el)) continue;
+              const x = r.left - box.left, y = r.top - box.top;
+              let rawRadius = css.borderTopLeftRadius || "0";
+              if ((rawRadius === "0px" || rawRadius === "0") && el.tagName === "IMG" && el.parentElement) {
+                const pCss = getComputedStyle(el.parentElement);
+                if (pCss.overflow === "hidden" || pCss.overflowX === "hidden") {
+                  rawRadius = pCss.borderTopLeftRadius || "0";
+                }
+              }
               const radius = rawRadius.endsWith("%") ? (parseFloat(rawRadius) * Math.min(r.width, r.height)) / 100 : (parseFloat(rawRadius) || 0);
 
               if (el.tagName === "IMG") {
@@ -21338,9 +21398,10 @@ ${state.playbackRate || 1}`;
         appShell.addEventListener("scroll", (e) => {
           const t = e.target;
           if (!t || !t.classList) return;
+          if (t.closest && t.closest("#now-playing-sheet, #np-queue-sheet, #profile-tools-drawer, #context-menu-backdrop")) return;
+          const inTabsStage = Boolean(mainTabsContainer && mainTabsContainer.contains(t));
           const isMainPage = t.classList.contains("main-tab-page");
-          const isPldScroll = t.id === "playlist-detail-page" || Boolean(t.closest && t.closest("#playlist-detail-page"));
-          if (!isMainPage && !isPldScroll) return;
+          if (!inTabsStage && !isMainPage) return;
           if (isMainPage) {
             const top = Math.max(0, t.scrollTop);
             const prev = scrollLast.has(t) ? scrollLast.get(t) : top;
@@ -21358,7 +21419,26 @@ ${state.playbackRate || 1}`;
           if (enabled && !isNowPlayingCoveringDock()) invalidate();
         }, { passive: true, capture: true });
 
-        appShell.addEventListener("load", () => { if (enabled) invalidate(); }, true);
+        const onStageAnimOrTransitionSettle = (e) => {
+          const t = e.target;
+          if (!t || !t.classList) return;
+          if (t.closest && t.closest("#now-playing-sheet, #bottom-dock, #floating-mini-player, #detached-search-orb")) return;
+          if (t.classList.contains("main-tab-page") || t.id === "playlist-detail-page" || (mainTabsContainer && mainTabsContainer.contains(t))) {
+            if (enabled && !isNowPlayingCoveringDock()) invalidate();
+            else dirty = true;
+          }
+        };
+        appShell.addEventListener("animationend", onStageAnimOrTransitionSettle, true);
+        appShell.addEventListener("transitionend", onStageAnimOrTransitionSettle, true);
+
+        appShell.addEventListener("load", (e) => {
+          const t = e.target;
+          if (t && t.closest && t.closest("#now-playing-sheet")) return;
+          if (enabled) {
+            if (!isNowPlayingCoveringDock()) invalidate();
+            else dirty = true;
+          }
+        }, true);
 
         if (typeof ResizeObserver === "function") {
           const ro = new ResizeObserver(() => {
@@ -21405,12 +21485,18 @@ ${state.playbackRate || 1}`;
           });
           mo.observe(document.body, { attributes: true, attributeFilter: ["data-theme", "class"] });
           if (npSheetObs) mo.observe(npSheetObs, { attributes: true, attributeFilter: ["class"] });
+          mo.observe(trackEl, { attributes: true, subtree: true, attributeFilter: ["class"] });
+          const pageObsOpts = {
+            attributes: true,
+            attributeFilter: ["class", "src"],
+            childList: true,
+            subtree: true
+          };
           for (const page of appShell.querySelectorAll(".main-tab-page")) {
-            mo.observe(page, { attributes: true, attributeFilter: ["class"] });
-            mo.observe(page, { childList: true, subtree: true });
+            mo.observe(page, pageObsOpts);
           }
           const pldObs = document.getElementById("playlist-detail-page");
-          if (pldObs) mo.observe(pldObs, { attributes: true, attributeFilter: ["class"] });
+          if (pldObs) mo.observe(pldObs, pageObsOpts);
         }
         if (document.fonts && document.fonts.ready) {
           document.fonts.ready.then(() => { if (enabled) invalidate(); refreshHsGlass(); });
@@ -21485,6 +21571,9 @@ ${state.playbackRate || 1}`;
           expandDock,
           refreshHsGlass,
           paintGrips,
+          getActivePageRoots,
+          normalizeNodeRectForRoot,
+          isDirty: () => dirty,
           triggerTestHold: (slotIdx) => {
             if (!enabled) return;
             expandDock();
