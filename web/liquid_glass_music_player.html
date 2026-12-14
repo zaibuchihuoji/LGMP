@@ -5265,8 +5265,8 @@
       color: #f5f6fa !important;
     }
 
-    /* 3. Non-Dock Signed-Distance Snell SVG Liquid Glass (.hs-glass from 洄声 style.css L100-104) */
-    .hs-glass {
+    /* 3. Non-Dock 2D Signed-Distance Snell SVG Liquid Glass (.hs-glass controls & .hs-popover-glass menus) */
+    .hs-glass:not(.hs-popover-glass) {
       isolation: isolate;
       background: transparent !important;
       backdrop-filter: none !important;
@@ -5274,37 +5274,132 @@
       box-shadow: 0 5.5px 14px rgba(28, 32, 37, 0.10), 0 0.6px 2.5px rgba(0, 0, 0, 0.07) !important;
       border: 0 !important;
     }
-    .hs-glass::before,
-    .hs-glass::after {
+    .hs-glass:not(.hs-popover-glass)::before,
+    .hs-glass:not(.hs-popover-glass)::after {
       content: "" !important;
       display: block !important;
       position: absolute !important;
       inset: 0 !important;
       border-radius: inherit !important;
       pointer-events: none !important;
-      background-image: none;
+      background-image: none !important;
     }
-    .hs-glass::before {
+    .hs-glass:not(.hs-popover-glass)::before {
       z-index: -2 !important;
-      backdrop-filter: var(--hs-lens, blur(1.5px)) saturate(1.14) !important;
-      -webkit-backdrop-filter: var(--hs-lens, blur(1.5px)) saturate(1.14) !important;
-      background: linear-gradient(157deg, rgba(255,255,255,0.22), rgba(255,255,255,0.05) 46%, rgba(255,255,255,0.25)) !important;
-      box-shadow: inset -1px 0.8px 3.2px rgba(48, 24, 9, 0.045) !important;
+      backdrop-filter: var(--hs-lens, blur(2.2px)) saturate(1.22) !important;
+      -webkit-backdrop-filter: var(--hs-lens, blur(2.2px)) saturate(1.22) !important;
+      background: linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.28) 100%) !important;
+      box-shadow: inset 0 1px 1.5px rgba(255, 255, 255, 0.55) !important;
     }
-    body[data-theme="dark"] .hs-glass::before,
-    body[data-theme="navy"] .hs-glass::before {
-      background: linear-gradient(157deg, rgba(255,255,255,0.14), rgba(255,255,255,0.03) 46%, rgba(255,255,255,0.12)) !important;
+    body[data-theme="dark"] .hs-glass:not(.hs-popover-glass)::before,
+    body[data-theme="navy"] .hs-glass:not(.hs-popover-glass)::before {
+      background: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.09) 100%) !important;
+      box-shadow: inset 0 1px 1.5px rgba(195, 226, 255, 0.25) !important;
     }
-    .hs-glass::after {
+    .hs-glass:not(.hs-popover-glass)::after {
       z-index: -1 !important;
       background: transparent !important;
-      box-shadow: inset 0 0 2px 0.3px rgba(255, 255, 255, 0.95) !important;
-      -webkit-mask-image:
-        radial-gradient(ellipse 70% 56% at 15% 5%, rgba(0,0,0,0.62), transparent 75%),
-        radial-gradient(ellipse 72% 57% at 87% 93%, rgba(0,0,0,0.52), transparent 70%) !important;
-      mask-image:
-        radial-gradient(ellipse 70% 56% at 15% 5%, rgba(0,0,0,0.62), transparent 75%),
-        radial-gradient(ellipse 72% 57% at 87% 93%, rgba(0,0,0,0.52), transparent 70%) !important;
+      box-shadow: inset 0 1px 0.6px rgba(255, 255, 255, 0.92), inset 0 0 0 0.65px rgba(255, 255, 255, 0.56) !important;
+    }
+    body[data-theme="dark"] .hs-glass:not(.hs-popover-glass)::after,
+    body[data-theme="navy"] .hs-glass:not(.hs-popover-glass)::after {
+      box-shadow: inset 0 1px 0.6px rgba(205, 232, 255, 0.36), inset 0 0 0 0.65px rgba(150, 200, 255, 0.22) !important;
+    }
+
+    /* Popover & Floating Capsule Liquid Glass (#liquid-context-popover, #np-volume-popover):
+       2D rounded-rect Snell edge refraction + optical defocus scattering (zero interior knife seams, zero text-on-text bleed) */
+    .context-menu-backdrop {
+      background: rgba(8, 14, 26, 0.20) !important;
+    }
+    .hs-glass.hs-popover-glass {
+      isolation: isolate;
+      backdrop-filter: var(--hs-lens, blur(13px)) saturate(1.38) !important;
+      -webkit-backdrop-filter: var(--hs-lens, blur(13px)) saturate(1.38) !important;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(248, 250, 255, 0.56) 52%, rgba(255, 255, 255, 0.64) 100%) !important;
+      border: 0 !important;
+      box-shadow:
+        0 22px 52px rgba(15, 23, 42, 0.20),
+        0 4px 14px rgba(15, 23, 42, 0.08),
+        inset 0 1px 0.6px rgba(255, 255, 255, 0.94),
+        inset 0 0 0 0.75px rgba(255, 255, 255, 0.62) !important;
+    }
+    body[data-theme="dark"] .hs-glass.hs-popover-glass,
+    body[data-theme="navy"] .hs-glass.hs-popover-glass {
+      background: linear-gradient(180deg, rgba(14, 26, 52, 0.68) 0%, rgba(9, 19, 40, 0.62) 52%, rgba(14, 26, 52, 0.70) 100%) !important;
+      box-shadow:
+        0 24px 56px rgba(1, 6, 18, 0.66),
+        0 4px 14px rgba(1, 6, 18, 0.34),
+        inset 0 1px 0.6px rgba(200, 230, 255, 0.36),
+        inset 0 0 0 0.75px rgba(145, 198, 255, 0.24) !important;
+    }
+    .hs-glass.hs-popover-glass::before,
+    .hs-glass.hs-popover-glass::after {
+      display: none !important;
+      content: none !important;
+      background-image: none !important;
+    }
+
+    /* Clean inset wells & badges inside #liquid-context-popover so underlying buttons/icons never stain pills */
+    #liquid-context-popover:not(.track-row-mode) {
+      bottom: calc(var(--safe-bottom, 0px) + 56px) !important;
+      right: 16px !important;
+      max-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 76px) !important;
+    }
+    body.np-landscape-mode #liquid-context-popover {
+      bottom: 14px !important;
+      right: 24px !important;
+      max-height: calc(100vh - 28px) !important;
+    }
+    #liquid-context-popover .ctx-speed-card,
+    #liquid-context-popover .ctx-quality-card {
+      background: rgba(255, 255, 255, 0.50) !important;
+      border: 0.5px solid rgba(15, 23, 42, 0.06) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.80) !important;
+    }
+    body[data-theme="dark"] #liquid-context-popover .ctx-speed-card,
+    body[data-theme="dark"] #liquid-context-popover .ctx-quality-card,
+    body[data-theme="navy"] #liquid-context-popover .ctx-speed-card,
+    body[data-theme="navy"] #liquid-context-popover .ctx-quality-card {
+      background: rgba(255, 255, 255, 0.08) !important;
+      border: 0.5px solid rgba(160, 210, 255, 0.14) !important;
+      box-shadow: inset 0 1px 0 rgba(200, 230, 255, 0.14) !important;
+    }
+    #liquid-context-popover .ctx-state-pill:not(.on),
+    #liquid-context-popover .ctx-speed-badge:not(.active) {
+      background: rgba(255, 255, 255, 0.70) !important;
+      border: 0.5px solid rgba(15, 23, 42, 0.07) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+    }
+    body[data-theme="dark"] #liquid-context-popover .ctx-state-pill:not(.on),
+    body[data-theme="dark"] #liquid-context-popover .ctx-speed-badge:not(.active),
+    body[data-theme="navy"] #liquid-context-popover .ctx-state-pill:not(.on),
+    body[data-theme="navy"] #liquid-context-popover .ctx-speed-badge:not(.active) {
+      background: rgba(255, 255, 255, 0.13) !important;
+      border: 0.5px solid rgba(160, 210, 255, 0.16) !important;
+      box-shadow: none !important;
+    }
+    #liquid-context-popover .preset-btn:not(.active) {
+      background: rgba(255, 255, 255, 0.74) !important;
+      border: 0.5px solid rgba(15, 23, 42, 0.07) !important;
+    }
+    body[data-theme="dark"] #liquid-context-popover .preset-btn:not(.active),
+    body[data-theme="navy"] #liquid-context-popover .preset-btn:not(.active) {
+      background: rgba(255, 255, 255, 0.10) !important;
+      border: 0.5px solid rgba(160, 210, 255, 0.16) !important;
+    }
+
+    /* Tactile elevation for Now Playing top segmented pill on light comment backgrounds */
+    .np-stage-seg {
+      background: rgba(15, 23, 42, 0.065) !important;
+      box-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.04), 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+    }
+    body[data-theme="dark"] .np-stage-seg,
+    body[data-theme="navy"] .np-stage-seg {
+      background: rgba(255, 255, 255, 0.09) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+    }
+    .np-seg-btn.active {
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
     }
 
     /* 4. Ray-Traced 3x-Density Liquid Glass Scrubber Thumbs (drawGrip from 洄声 style.css L265-271) */
@@ -20243,37 +20338,95 @@ ${state.playbackRate || 1}`;
           return el;
         }
 
+        function computeRoundedBoxDisplacementSample(px, py, w, h, cornerRadius, clear) {
+          const hw = w * 0.5, hh = h * 0.5;
+          const cr = Math.max(2, Math.min(cornerRadius, hw, hh));
+          const bx = hw - cr, by = hh - cr;
+          const bend = clear ? cr * LensProfile.bar(0) : Math.min(cr * 0.62, 14.5);
+          const bevel = Math.min(cr * 0.58, 9.5);
+          const cx = px - hw, cy = py - hh;
+          const qx = Math.abs(cx) - bx, qy = Math.abs(cy) - by;
+          const ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
+          const outLen = Math.hypot(ox, oy);
+          const inDist = Math.min(Math.max(qx, qy), 0);
+          const sd = outLen + inDist - cr;
+          const edge = Math.max(0, -sd);
+          if (!clear && edge >= bevel) {
+            return { r: 127.5, g: 127.5, travel: 0, nx: 0, ny: 0, bend };
+          }
+          let nx = 0, ny = 0;
+          if (outLen > 1e-5) {
+            nx = (cx >= 0 ? 1 : -1) * (ox / outLen);
+            ny = (cy >= 0 ? 1 : -1) * (oy / outLen);
+          } else if (qx > qy) {
+            nx = cx >= 0 ? 1 : -1;
+          } else {
+            ny = cy >= 0 ? 1 : -1;
+          }
+          const u = Math.max(0, 1 - edge / bevel);
+          const tilt = Math.asin(Math.min(0.996, u * u));
+          const travel = clear
+            ? (LensProfile.bar(edge / cr) * cr) / Math.max(0.001, bend)
+            : Math.min(1, Math.tan(tilt - Math.asin(Math.sin(tilt) / 1.46)) * 1.28);
+          return {
+            r: 127.5 - 127.5 * travel * nx,
+            g: 127.5 - 127.5 * travel * ny,
+            travel,
+            nx,
+            ny,
+            bend
+          };
+        }
+
         const filterSizes = new Map();
-        function filterFor(el, key, w, h, soft, prop = "--hs-lens") {
-          if (!el || w < 4 || h < 4 || filterSizes.get(key) === w + ":" + h) return;
+        function resolveElementCornerRadius(el, w, h) {
+          const halfMin = Math.min(w, h) * 0.5;
           try {
-            const density = 2;
+            const raw = getComputedStyle(el).borderTopLeftRadius || "999px";
+            if (raw.endsWith("%")) {
+              return Math.max(2, Math.min(halfMin, (parseFloat(raw) * Math.min(w, h)) / 100));
+            }
+            const parsed = parseFloat(raw);
+            if (Number.isFinite(parsed) && parsed > 0) {
+              return Math.max(2, Math.min(halfMin, parsed));
+            }
+          } catch (_) {}
+          return halfMin;
+        }
+
+        function measureUntransformedBox(el) {
+          const ow = el.clientWidth || el.offsetWidth || 0;
+          const oh = el.clientHeight || el.offsetHeight || 0;
+          if (ow >= 4 && oh >= 4) return { width: Math.round(ow), height: Math.round(oh) };
+          const r = el.getBoundingClientRect();
+          return { width: Math.round(r.width), height: Math.round(r.height) };
+        }
+
+        function filterFor(el, key, w, h, soft, prop = "--hs-lens") {
+          if (!el || w < 4 || h < 4) return;
+          const cr = Math.round(resolveElementCornerRadius(el, w, h) * 2) / 2;
+          const sig = [w, h, cr, soft].join(":");
+          if (filterSizes.get(key) === sig) return;
+          try {
+            const density = (w * h > 60000) ? 1 : 2;
             const cv = document.createElement("canvas");
-            const width = (cv.width = w * density);
-            const height = (cv.height = h * density);
+            const width = (cv.width = Math.max(4, Math.round(w * density)));
+            const height = (cv.height = Math.max(4, Math.round(h * density)));
             const c2d = cv.getContext("2d");
             if (!c2d) return;
-            filterSizes.set(key, w + ":" + h);
+            filterSizes.set(key, sig);
             const pixels = c2d.createImageData(width, height);
             const clear = !!el.closest(".bottom-dock-row, #floating-mini-player");
-            const radius = h * 0.5;
-            const bend = clear ? radius * LensProfile.bar(0) : Math.min(radius * 0.66, 16);
-            const bevel = Math.min(radius * 0.6, 9);
+            let bendScale = 24;
             for (let y = 0; y < height; y++) {
+              const py = (y + 0.5) / density;
               for (let x = 0; x < width; x++) {
                 const px = (x + 0.5) / density;
-                const dy = (y + 0.5) / density - radius;
-                const dx = px - Math.max(radius, Math.min(w - radius, px));
-                const len = Math.hypot(dx, dy) || 0.00001;
-                const edge = Math.max(0, radius - len);
-                const u = Math.max(0, 1 - edge / bevel);
-                const tilt = Math.asin(Math.min(0.996, u * u));
-                const travel = clear
-                  ? (LensProfile.bar(edge / radius) * radius) / bend
-                  : Math.min(1, Math.tan(tilt - Math.asin(Math.sin(tilt) / 1.46)) * 1.28);
+                const s = computeRoundedBoxDisplacementSample(px, py, w, h, cr, clear);
+                bendScale = s.bend * 2;
                 const off = (y * width + x) * 4;
-                pixels.data[off] = 127.5 - (127.5 * travel * dx) / len;
-                pixels.data[off + 1] = 127.5 - (127.5 * travel * dy) / len;
+                pixels.data[off] = s.r;
+                pixels.data[off + 1] = s.g;
                 pixels.data[off + 2] = 128;
                 pixels.data[off + 3] = 255;
               }
@@ -20303,7 +20456,7 @@ ${state.playbackRate || 1}`;
             filter.appendChild(svgEl("feDisplacementMap", {
               in: soft ? "surface" : "SourceGraphic",
               in2: "normalMap",
-              scale: bend * 2,
+              scale: bendScale,
               xChannelSelector: "R",
               yChannelSelector: "G"
             }));
@@ -20328,18 +20481,19 @@ ${state.playbackRate || 1}`;
         syncContainerUnit();
 
         function attachNonDockHsGlass() {
-          const selectors = [
+          const controlSelectors = [
             "#collapse-sheet-btn",
-            "#np-volume-popover",
-            "#liquid-context-popover",
             ".pld-nav-btn",
             ".liquid-pill-btn"
           ];
-          const nodes = document.querySelectorAll(selectors.join(","));
           let autoIdx = 0;
-          nodes.forEach((node) => {
+          document.querySelectorAll(controlSelectors.join(",")).forEach((node) => {
             if (!node.id) node.id = "hs-glass-node-" + (++autoIdx);
             node.classList.add("hs-glass");
+          });
+          document.querySelectorAll("#liquid-context-popover, #np-volume-popover").forEach((node) => {
+            if (!node.id) node.id = "hs-glass-pop-" + (++autoIdx);
+            node.classList.add("hs-glass", "hs-popover-glass");
           });
         }
         attachNonDockHsGlass();
@@ -20352,9 +20506,12 @@ ${state.playbackRate || 1}`;
             syncContainerUnit();
             attachNonDockHsGlass();
             for (const node of document.querySelectorAll(".hs-glass")) {
-              const r = node.getBoundingClientRect();
-              if (r.width >= 4 && r.height >= 4) {
-                filterFor(node, "hs-optic-" + node.id, Math.round(r.width), Math.round(r.height), 1.95);
+              const boxDim = measureUntransformedBox(node);
+              if (boxDim.width >= 4 && boxDim.height >= 4) {
+                const soft = node.id === "liquid-context-popover"
+                  ? 11.5
+                  : (node.id === "np-volume-popover" ? 6.5 : 2.1);
+                filterFor(node, "hs-optic-" + node.id, boxDim.width, boxDim.height, soft);
               }
             }
             if (appShell && !appShell.classList.contains("webgl-optics")) {
@@ -20362,14 +20519,30 @@ ${state.playbackRate || 1}`;
                 const el = document.getElementById(id);
                 if (!el) continue;
                 el.classList.add("hs-glass");
-                const r = el.getBoundingClientRect();
-                if (r.width >= 4 && r.height >= 4) {
-                  filterFor(el, "hs-optic-" + id, Math.round(r.width), Math.round(r.height), 0);
+                const boxDim = measureUntransformedBox(el);
+                if (boxDim.width >= 4 && boxDim.height >= 4) {
+                  filterFor(el, "hs-optic-" + id, boxDim.width, boxDim.height, 0);
                 }
               }
             }
             paintGrips();
           });
+        }
+
+        // Re-bake exact popover Snell lens whenever context menu or volume popover opens or switches pane height
+        const ctxPopEl = document.getElementById("liquid-context-popover");
+        const ctxBackEl = document.getElementById("context-menu-backdrop");
+        const volPopEl = document.getElementById("np-volume-popover");
+        if (typeof ResizeObserver === "function") {
+          const popRo = new ResizeObserver(() => refreshHsGlass());
+          if (ctxPopEl) popRo.observe(ctxPopEl);
+          if (volPopEl) popRo.observe(volPopEl);
+        }
+        if (typeof MutationObserver === "function") {
+          const popMo = new MutationObserver(() => refreshHsGlass());
+          if (ctxPopEl) popMo.observe(ctxPopEl, { attributes: true, attributeFilter: ["class"] });
+          if (ctxBackEl) popMo.observe(ctxBackEl, { attributes: true, attributeFilter: ["class"] });
+          if (volPopEl) popMo.observe(volPopEl, { attributes: true, attributeFilter: ["class"] });
         }
 
         // ============================================================================
@@ -20463,7 +20636,7 @@ ${state.playbackRate || 1}`;
           return { left, top, right: left + width, bottom: top + height, width, height };
         }
 
-        window.__LGMPDockMotionCore = { LensProfile, drawGrip, createTabMotion, fitTabLens, tabRailScale, tabInkOffset, computeActivePageRoots, normalizeNodeRectForRoot };
+        window.__LGMPDockMotionCore = { LensProfile, drawGrip, createTabMotion, fitTabLens, tabRailScale, tabInkOffset, computeActivePageRoots, normalizeNodeRectForRoot, computeRoundedBoxDisplacementSample };
 
         const canvas = document.getElementById("dock-webgl-lens");
         const miniEl = document.getElementById("floating-mini-player");
