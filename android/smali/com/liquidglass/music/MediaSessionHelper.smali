@@ -15,6 +15,7 @@
 .field public static lastNextLyric:Ljava/lang/String;
 .field public static lastColorOsLyricJson:Ljava/lang/String;
 .field public static hasColorOsTranslation:Z
+.field public static nativeCardLyricEnabled:Z
 .field public static lastMediaId:Ljava/lang/String;
 .field public static lastWholeLrc:Ljava/lang/String;
 .field private static lastWholeLrcSentAt:J
@@ -39,7 +40,6 @@
 .field private static playWifiLock:Landroid/net/wifi/WifiManager$WifiLock;
 .field private static noisyRegistered:Z
 .field private static lastRendererPrioPlaying:I
-.field private static focusListener:Lcom/liquidglass/music/AudioFocusListener;
 .field private static pendingHyperState:Landroid/media/session/PlaybackState;
 
 # Registers: v0=float(1.0f), v1=bool(false)
@@ -64,6 +64,7 @@
     invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
     move-result-object v0
     sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->appCtx:Landroid/content/Context;
+    invoke-static {v0}, Lcom/liquidglass/music/NotifViewsHelper;->initResIds(Landroid/content/Context;)V
 
     sget v1, Landroid/os/Build$VERSION;->SDK_INT:I
     const/16 v2, 0x1a
@@ -166,6 +167,13 @@
     new-instance v2, Landroid/content/IntentFilter;
     const-string v3, "android.media.AUDIO_BECOMING_NOISY"
     invoke-direct {v2, v3}, Landroid/content/IntentFilter;-><init>(Ljava/lang/String;)V
+    sget v3, Landroid/os/Build$VERSION;->SDK_INT:I
+    const/16 v4, 0x21
+    if-lt v3, v4, :reg_noisy_legacy
+    const/4 v3, 0x4
+    invoke-virtual {v0, v1, v2, v3}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;I)Landroid/content/Intent;
+    goto :skip_noisy
+    :reg_noisy_legacy
     invoke-virtual {v0, v1, v2}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
     :skip_noisy
     :try_end
@@ -181,6 +189,62 @@
     .locals 0
     sput-object p1, Lcom/liquidglass/music/MediaSessionHelper;->webView:Landroid/webkit/WebView;
     invoke-static {p0}, Lcom/liquidglass/music/MediaSessionHelper;->ensureSession(Landroid/content/Context;)V
+    return-void
+.end method
+
+.method public static detachWebView(Landroid/webkit/WebView;)V
+    .locals 4
+    sget-object v0, Lcom/liquidglass/music/MediaSessionHelper;->webView:Landroid/webkit/WebView;
+    if-eqz p0, :clear_wv
+    if-ne v0, p0, :done
+    :clear_wv
+    const/4 v0, 0x0
+    sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->webView:Landroid/webkit/WebView;
+    sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastNotification:Landroid/app/Notification;
+    sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastNotifSig:Ljava/lang/String;
+    const/4 v1, 0x0
+    sput-boolean v1, Lcom/liquidglass/music/MediaSessionHelper;->lastPlaying:Z
+    sput-boolean v1, Lcom/liquidglass/music/MediaSessionHelper;->clockAdvancing:Z
+
+    :try_shutdown
+    sget-object v2, Lcom/liquidglass/music/MediaSessionHelper;->appCtx:Landroid/content/Context;
+    if-eqz v2, :deact_sess
+    invoke-static {v2, v1}, Lcom/liquidglass/music/MediaSessionHelper;->syncPlaybackLocks(Landroid/content/Context;Z)V
+    invoke-static {v2}, Lcom/liquidglass/music/HyperIslandLyricService;->stopCleanly(Landroid/content/Context;)V
+
+    sget-boolean v1, Lcom/liquidglass/music/MediaPlaybackService;->isRunning:Z
+    if-eqz v1, :cancel_nm
+    :try_stop_mps
+    new-instance v1, Landroid/content/Intent;
+    const-class v3, Lcom/liquidglass/music/MediaPlaybackService;
+    invoke-direct {v1, v2, v3}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
+    const-string v3, "ACTION_STOP_FG"
+    invoke-virtual {v1, v3}, Landroid/content/Intent;->setAction(Ljava/lang/String;)Landroid/content/Intent;
+    invoke-virtual {v2, v1}, Landroid/content/Context;->startService(Landroid/content/Intent;)Landroid/content/ComponentName;
+    :try_stop_mps_end
+    .catch Ljava/lang/Throwable; {:try_stop_mps .. :try_stop_mps_end} :cancel_nm
+
+    :cancel_nm
+    const-string v1, "notification"
+    invoke-virtual {v2, v1}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+    move-result-object v1
+    check-cast v1, Landroid/app/NotificationManager;
+    if-eqz v1, :deact_sess
+    const/16 v3, 0x3e9
+    invoke-virtual {v1, v3}, Landroid/app/NotificationManager;->cancel(I)V
+    const/16 v3, 0x3ea
+    invoke-virtual {v1, v3}, Landroid/app/NotificationManager;->cancel(I)V
+    const/16 v3, 0x3eb
+    invoke-virtual {v1, v3}, Landroid/app/NotificationManager;->cancel(I)V
+
+    :deact_sess
+    sget-object v1, Lcom/liquidglass/music/MediaSessionHelper;->session:Landroid/media/session/MediaSession;
+    if-eqz v1, :done
+    const/4 v2, 0x0
+    invoke-virtual {v1, v2}, Landroid/media/session/MediaSession;->setActive(Z)V
+    :try_shutdown_end
+    .catch Ljava/lang/Throwable; {:try_shutdown .. :try_shutdown_end} :done
+    :done
     return-void
 .end method
 
@@ -286,14 +350,12 @@
     :try_short
     :try_start_s
     if-eqz p1, :done
+    const/4 v2, 0x7
+    invoke-static {p1, v2}, Lcom/liquidglass/music/VendorIslandHelper;->safePrefixChars(Ljava/lang/String;I)Ljava/lang/String;
+    move-result-object p1
     invoke-virtual {p1}, Ljava/lang/String;->length()I
     move-result v1
-    const/4 v2, 0x7
-    if-le v1, v2, :len_ok
-    const/4 v1, 0x0
-    invoke-virtual {p1, v1, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;
-    move-result-object p1
-    :len_ok
+    if-lez v1, :done
     invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
     move-result-object v0
     const/4 v1, 0x1
@@ -335,6 +397,28 @@
     sput-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->forceFreshAlert:Z
     const-wide/16 v1, 0x0
     sput-wide v1, Lcom/liquidglass/music/MediaSessionHelper;->lastWholeLrcSentAt:J
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v0
+    if-eqz v0, :sched_hs_only
+    sget-boolean v0, Lcom/liquidglass/music/MediaPlaybackService;->isRunning:Z
+    if-eqz v0, :vivo_cold_play_reset
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->isCurrentTrackConfirmedPostBind()Z
+    move-result v0
+    if-nez v0, :sched_hs_only
+    :vivo_cold_play_reset
+    const/4 v0, 0x0
+    sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastMetaSig:Ljava/lang/String;
+    sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->postBindConfirmedMediaId:Ljava/lang/String;
+    const/4 v0, 0x1
+    sput-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->postMetaSettleNeeded:Z
+    invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
+    move-result-wide v1
+    const-wide/16 v3, 0x320
+    add-long/2addr v1, v3
+    sput-wide v1, Lcom/liquidglass/music/MediaSessionHelper;->browserReadyAtRealtime:J
+    const-wide/16 v1, 0x35c
+    invoke-static {v1, v2}, Lcom/liquidglass/music/MediaSessionHelper;->scheduleLrcConfirmDelayed(J)V
+    :sched_hs_only
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->scheduleIslandLrcHandshake()V
     :keep_alert_flag
     sput-object p0, Lcom/liquidglass/music/MediaSessionHelper;->lastTitle:Ljava/lang/String;
@@ -556,23 +640,44 @@
     return-void
 .end method
 
-# Registers: v0=bool; p0=advancing(Z)
+# Registers: v0-v1=bool/long; p0=advancing(Z)
 .method public static setClockAdvancingQuiet(Z)V
-    .locals 1
+    .locals 2
     sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->clockAdvancing:Z
     if-eq v0, p0, :done
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->snapshotPosAnchorNow()V
     sput-boolean p0, Lcom/liquidglass/music/MediaSessionHelper;->clockAdvancing:Z
+    if-eqz p0, :done
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v0
+    if-eqz v0, :done
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->isCurrentTrackConfirmedPostBind()Z
+    move-result v0
+    if-nez v0, :done
+    const-wide/16 v0, 0x0
+    sput-wide v0, Lcom/liquidglass/music/MediaSessionHelper;->lastWholeLrcSentAt:J
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->scheduleCoalescedPostMetaConfirm()V
     :done
     return-void
 .end method
 
 .method public static setClockAdvancing(Z)V
-    .locals 1
+    .locals 2
     sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->clockAdvancing:Z
     if-eq v0, p0, :done
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->snapshotPosAnchorNow()V
     sput-boolean p0, Lcom/liquidglass/music/MediaSessionHelper;->clockAdvancing:Z
+    if-eqz p0, :after_vivo_clk
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v0
+    if-eqz v0, :after_vivo_clk
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->isCurrentTrackConfirmedPostBind()Z
+    move-result v0
+    if-nez v0, :after_vivo_clk
+    const-wide/16 v0, 0x0
+    sput-wide v0, Lcom/liquidglass/music/MediaSessionHelper;->lastWholeLrcSentAt:J
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->scheduleCoalescedPostMetaConfirm()V
+    :after_vivo_clk
     sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->pendingTrackSwitch:Z
     if-nez v0, :done
     sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->lastPlaying:Z
@@ -698,6 +803,7 @@
     sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastMetaSig:Ljava/lang/String;
     sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastRealArtist:Ljava/lang/String;
     sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->postBindConfirmedMediaId:Ljava/lang/String;
+    sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastLyric:Ljava/lang/String;
     sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastNextLyric:Ljava/lang/String;
     sput-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastColorOsLyricJson:Ljava/lang/String;
     const/4 v1, 0x0
@@ -728,6 +834,7 @@
     if-lez v1, :mid_song_lrc_disabled
     const/4 v1, 0x1
     invoke-static {v1}, Lcom/liquidglass/music/MediaSessionHelper;->maybePushWholeLrcExtras(Z)V
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->scheduleCoalescedPostMetaConfirm()V
     goto :done
     :mid_song_lrc_disabled
     # User toggled Atomic Island lyrics OFF mid-song: refresh MediaMetadata once to return card to Static Artist Mode without sending empty lrc_change
@@ -805,6 +912,10 @@
     if-eqz v2, :skip_mark_post_bind
     sget-boolean v2, Lcom/liquidglass/music/MediaSessionHelper;->postMetaSettleNeeded:Z
     if-nez v2, :skip_mark_post_bind
+    sget-boolean v2, Lcom/liquidglass/music/MediaSessionHelper;->clockAdvancing:Z
+    if-eqz v2, :skip_mark_post_bind
+    sget-boolean v2, Lcom/liquidglass/music/MediaPlaybackService;->isRunning:Z
+    if-eqz v2, :skip_mark_post_bind
     sget-wide v6, Lcom/liquidglass/music/MediaSessionHelper;->browserReadyAtRealtime:J
     cmp-long v2, v4, v6
     if-ltz v2, :skip_mark_post_bind
@@ -1328,6 +1439,91 @@
     return-void
 .end method
 
+.method public static setNativeCardLyricEnabled(Z)V
+    .locals 1
+    sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->nativeCardLyricEnabled:Z
+    if-eq v0, p0, :done
+    sput-boolean p0, Lcom/liquidglass/music/MediaSessionHelper;->nativeCardLyricEnabled:Z
+    sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->pendingTrackSwitch:Z
+    if-nez v0, :done
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->refreshSessionAndNotification()V
+    :done
+    return-void
+.end method
+
+.method public static shouldUseNativeCardLyric()Z
+    .locals 3
+    const/4 v0, 0x0
+    sget-boolean v1, Lcom/liquidglass/music/MediaSessionHelper;->nativeCardLyricEnabled:Z
+    if-eqz v1, :ret_false
+    sget-boolean v1, Lcom/liquidglass/music/MediaSessionHelper;->lastPlaying:Z
+    if-eqz v1, :ret_false
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v1
+    if-nez v1, :ret_false
+    sget-object v1, Lcom/liquidglass/music/MediaSessionHelper;->lastLyric:Ljava/lang/String;
+    if-eqz v1, :ret_false
+    invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;
+    move-result-object v1
+    invoke-virtual {v1}, Ljava/lang/String;->length()I
+    move-result v2
+    if-lez v2, :ret_false
+    const-string v2, "\u6682\u65e0\u6b4c\u8bcd"
+    invoke-virtual {v1, v2}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v2
+    if-nez v2, :ret_false
+    const-string v2, "\u7eaf\u97f3\u4e50"
+    invoke-virtual {v1, v2}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v2
+    if-nez v2, :ret_false
+    const/4 v0, 0x1
+    return v0
+    :ret_false
+    return v0
+.end method
+
+.method public static getCardDisplayTitle(Ljava/lang/String;)Ljava/lang/String;
+    .locals 1
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->shouldUseNativeCardLyric()Z
+    move-result v0
+    if-eqz v0, :ret_raw
+    sget-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastLyric:Ljava/lang/String;
+    if-eqz v0, :ret_raw
+    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+    :ret_raw
+    return-object p0
+.end method
+
+.method public static getCardDisplayArtist(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    .locals 2
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->shouldUseNativeCardLyric()Z
+    move-result v0
+    if-eqz v0, :ret_raw
+    if-eqz p0, :ret_raw
+    invoke-virtual {p0}, Ljava/lang/String;->length()I
+    move-result v0
+    if-lez v0, :ret_raw
+    if-eqz p1, :ret_title_only
+    invoke-virtual {p1}, Ljava/lang/String;->length()I
+    move-result v0
+    if-lez v0, :ret_title_only
+    new-instance v0, Ljava/lang/StringBuilder;
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v1, " - "
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+    :ret_title_only
+    return-object p0
+    :ret_raw
+    return-object p1
+.end method
+
 .method public static updateLyric(Ljava/lang/String;)V
     .locals 1
     :try_start
@@ -1336,6 +1532,14 @@
     if-nez v0, :done
     sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->lastPlaying:Z
     if-eqz v0, :done
+    sget-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->nativeCardLyricEnabled:Z
+    if-eqz v0, :notif_only_lrc
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v0
+    if-nez v0, :notif_only_lrc
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->refreshSessionAndNotification()V
+    goto :done
+    :notif_only_lrc
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->refreshNotificationOnly()V
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_all
@@ -1426,6 +1630,11 @@
     if-nez v4, :has_album
     move-object v4, v2
     :has_album
+    invoke-static {v2}, Lcom/liquidglass/music/MediaSessionHelper;->getCardDisplayTitle(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v5
+    invoke-static {v2, v3}, Lcom/liquidglass/music/MediaSessionHelper;->getCardDisplayArtist(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v3
+    move-object v2, v5
 
     if-eqz p0, :only_notif_section
     const/4 v12, 0x0
@@ -1490,6 +1699,8 @@
     if-lez v7, :use_title_as_id
     goto :put_media_id
     :use_title_as_id
+    sget-object v6, Lcom/liquidglass/music/MediaSessionHelper;->lastTitle:Ljava/lang/String;
+    if-nez v6, :put_media_id
     move-object v6, v2
     :put_media_id
     const-string v7, "android.media.metadata.MEDIA_ID"
@@ -1651,8 +1862,15 @@
     :only_notif_section
     sget-boolean v8, Lcom/liquidglass/music/MediaSessionHelper;->lastPlaying:Z
     # 3. Pure Native Frosted-Glass Notification.MediaStyle (Delta-deduplicated to eliminate SystemUI Binder thrashing!)
+    invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->shouldUseNativeCardLyric()Z
+    move-result v5
+    if-eqz v5, :build_std_sub
+    move-object v11, v3
+    goto :notif_sub_ready
+    :build_std_sub
     invoke-static {}, Lcom/liquidglass/music/NotifViewsHelper;->buildSubtitle()Ljava/lang/String;
     move-result-object v11
+    :notif_sub_ready
     sget-boolean v5, Lcom/liquidglass/music/MediaSessionHelper;->forceFreshAlert:Z
     if-nez v5, :must_build_notif
     sget-boolean v5, Lcom/liquidglass/music/NotifViewsHelper;->isFav:Z
@@ -1725,7 +1943,7 @@
     invoke-virtual {v5, v2}, Landroid/app/Notification$Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
     invoke-virtual {v5, v11}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 
-    const v6, 0x7f020008
+    sget v6, Lcom/liquidglass/music/NotifViewsHelper;->resSmallNote:I
     invoke-virtual {v5, v6}, Landroid/app/Notification$Builder;->setSmallIcon(I)Landroid/app/Notification$Builder;
 
     sget-object v6, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
@@ -1771,10 +1989,10 @@
     move-result-object v6
     sget-boolean v7, Lcom/liquidglass/music/NotifViewsHelper;->isFav:Z
     if-eqz v7, :act_fav_off
-    const v7, 0x7f020002
+    sget v7, Lcom/liquidglass/music/NotifViewsHelper;->resFavOn:I
     goto :add_fav_act
     :act_fav_off
-    const v7, 0x7f020001
+    sget v7, Lcom/liquidglass/music/NotifViewsHelper;->resFavOff:I
     :add_fav_act
     const-string v9, "\u559c\u6b22"
     invoke-virtual {v5, v7, v9, v6}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
@@ -1784,7 +2002,7 @@
     const/16 v7, 0x65
     invoke-static {v0, v6, v7}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
     move-result-object v6
-    const v7, 0x7f020007
+    sget v7, Lcom/liquidglass/music/NotifViewsHelper;->resPrev:I
     const-string v9, "\u4e0a\u4e00\u9996"
     invoke-virtual {v5, v7, v9, v6}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 
@@ -1794,11 +2012,11 @@
     invoke-static {v0, v6, v7}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
     move-result-object v6
     if-eqz v8, :act_play_lbl
-    const v7, 0x7f020005
+    sget v7, Lcom/liquidglass/music/NotifViewsHelper;->resPause:I
     const-string v9, "\u6682\u505c"
     goto :add_toggle_act
     :act_play_lbl
-    const v7, 0x7f020006
+    sget v7, Lcom/liquidglass/music/NotifViewsHelper;->resPlay:I
     const-string v9, "\u64ad\u653e"
     :add_toggle_act
     invoke-virtual {v5, v7, v9, v6}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
@@ -1808,7 +2026,7 @@
     const/16 v7, 0x67
     invoke-static {v0, v6, v7}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
     move-result-object v6
-    const v7, 0x7f020004
+    sget v7, Lcom/liquidglass/music/NotifViewsHelper;->resNext:I
     const-string v9, "\u4e0b\u4e00\u9996"
     invoke-virtual {v5, v7, v9, v6}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 
@@ -1817,7 +2035,7 @@
     const/16 v7, 0x63
     invoke-static {v0, v6, v7}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
     move-result-object v6
-    const v7, 0x7f020003
+    sget v7, Lcom/liquidglass/music/NotifViewsHelper;->resMode:I
     const-string v9, "\u6a21\u5f0f"
     invoke-virtual {v5, v7, v9, v6}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 
@@ -1834,6 +2052,14 @@
     invoke-virtual {v5, v6}, Landroid/app/Notification$Builder;->setStyle(Landroid/app/Notification$Style;)Landroid/app/Notification$Builder;
 
     invoke-static {v5}, Lcom/liquidglass/music/VendorIslandHelper;->applyForegroundImmediate(Landroid/app/Notification$Builder;)V
+    sget-object v2, Lcom/liquidglass/music/MediaSessionHelper;->lastTitle:Ljava/lang/String;
+    if-nez v2, :raw_t_ok
+    const-string v2, "LGMP"
+    :raw_t_ok
+    sget-object v3, Lcom/liquidglass/music/MediaSessionHelper;->lastArtist:Ljava/lang/String;
+    if-nez v3, :raw_a_ok
+    const-string v3, "LGMP"
+    :raw_a_ok
     invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
     move-result v6
     if-eqz v6, :after_hyper_media_share
@@ -1870,13 +2096,17 @@
     invoke-virtual {v1, v7}, Landroid/media/session/MediaSession;->setActive(Z)V
     :after_deferred_hyper_pb
 
-    if-eqz v8, :skip_fg
+    if-eqz v8, :on_paused_fg
     sget-boolean v7, Lcom/liquidglass/music/MediaSessionHelper;->forceFreshAlert:Z
     if-nez v7, :do_fg_promote
     sget-boolean v7, Lcom/liquidglass/music/MediaPlaybackService;->isRunning:Z
     if-nez v7, :chk_hyper_fgs_sync
     goto :do_fg_promote
     :chk_hyper_fgs_sync
+    sget-boolean v7, Lcom/liquidglass/music/MediaSessionHelper;->nativeCardLyricEnabled:Z
+    if-eqz v7, :chk_hyper_is_os
+    goto :skip_fg
+    :chk_hyper_is_os
     invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
     move-result v7
     if-eqz v7, :skip_fg
@@ -1892,6 +2122,9 @@
     if-lt v9, v10, :legacy_start_svc
     sget-boolean v9, Lcom/liquidglass/music/MediaPlaybackService;->isRunning:Z
     if-nez v9, :legacy_start_svc
+    const-string v9, "EXTRA_FGS"
+    const/4 v10, 0x1
+    invoke-virtual {v7, v9, v10}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
     invoke-virtual {v0, v7}, Landroid/content/Context;->startForegroundService(Landroid/content/Intent;)Landroid/content/ComponentName;
     goto :skip_fg
     :legacy_start_svc
@@ -1905,12 +2138,32 @@
     sget v9, Landroid/os/Build$VERSION;->SDK_INT:I
     const/16 v10, 0x1a
     if-lt v9, v10, :skip_fg
+    const-string v9, "EXTRA_FGS"
+    const/4 v10, 0x1
+    invoke-virtual {v7, v9, v10}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
     invoke-virtual {v0, v7}, Landroid/content/Context;->startForegroundService(Landroid/content/Intent;)Landroid/content/ComponentName;
     :try_fgs_end
     .catch Ljava/lang/Throwable; {:try_fgs_fallback .. :try_fgs_end} :catch_fgs
     goto :skip_fg
     :catch_fgs
     move-exception v9
+    goto :skip_fg
+
+    :on_paused_fg
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isVivo()Z
+    move-result v7
+    if-nez v7, :skip_fg
+    sget-boolean v7, Lcom/liquidglass/music/MediaPlaybackService;->isRunning:Z
+    if-eqz v7, :skip_fg
+    :try_stop_fg
+    new-instance v7, Landroid/content/Intent;
+    const-class v9, Lcom/liquidglass/music/MediaPlaybackService;
+    invoke-direct {v7, v0, v9}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
+    const-string v9, "ACTION_STOP_FG"
+    invoke-virtual {v7, v9}, Landroid/content/Intent;->setAction(Ljava/lang/String;)Landroid/content/Intent;
+    invoke-virtual {v0, v7}, Landroid/content/Context;->startService(Landroid/content/Intent;)Landroid/content/ComponentName;
+    :try_stop_fg_end
+    .catch Ljava/lang/Throwable; {:try_stop_fg .. :try_stop_fg_end} :skip_fg
     :skip_fg
     # Dual-channel Android 16/17 Live Updates (OriginOS 7 Atomic Island) on ID 1002
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->getInterpolatedPosMs()J

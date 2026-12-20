@@ -95,7 +95,7 @@
 .end method
 
 .method public static getNetworkTransportType(Landroid/content/Context;)Ljava/lang/String;
-    .registers 4
+    .locals 8
     if-nez p0, :try_cm
     const-string v0, "wifi"
     return-object v0
@@ -122,24 +122,80 @@
     return-object v0
 
     :has_caps
+    # TRANSPORT_WIFI = 1
     const/4 v2, 0x1
     invoke-virtual {v1, v2}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
     move-result v2
     if-nez v2, :ret_wifi
 
+    # TRANSPORT_ETHERNET = 3
     const/4 v2, 0x3
     invoke-virtual {v1, v2}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
     move-result v2
     if-nez v2, :ret_wifi
 
+    # TRANSPORT_CELLULAR = 0
     const/4 v2, 0x0
     invoke-virtual {v1, v2}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
     move-result v2
     if-nez v2, :ret_cell
+
+    # TRANSPORT_VPN = 4 -> inspect underlying physical networks via getAllNetworks()
     const/4 v2, 0x4
     invoke-virtual {v1, v2}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
     move-result v2
     if-eqz v2, :fallback_wifi
+
+    const/4 v6, 0x0
+    invoke-virtual {v0}, Landroid/net/ConnectivityManager;->getAllNetworks()[Landroid/net/Network;
+    move-result-object v2
+    if-eqz v2, :chk_unmetered
+    array-length v3, v2
+    const/4 v4, 0x0
+
+    :vpn_loop
+    if-ge v4, v3, :vpn_loop_done
+    aget-object v5, v2, v4
+    if-eqz v5, :vpn_next
+    invoke-virtual {v0, v5}, Landroid/net/ConnectivityManager;->getNetworkCapabilities(Landroid/net/Network;)Landroid/net/NetworkCapabilities;
+    move-result-object v5
+    if-eqz v5, :vpn_next
+    # Skip VPN virtual network itself
+    const/4 v7, 0x4
+    invoke-virtual {v5, v7}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
+    move-result v7
+    if-nez v7, :vpn_next
+
+    const/4 v7, 0x1
+    invoke-virtual {v5, v7}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
+    move-result v7
+    if-nez v7, :ret_wifi
+
+    const/4 v7, 0x3
+    invoke-virtual {v5, v7}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
+    move-result v7
+    if-nez v7, :ret_wifi
+
+    const/4 v7, 0x0
+    invoke-virtual {v5, v7}, Landroid/net/NetworkCapabilities;->hasTransport(I)Z
+    move-result v7
+    if-eqz v7, :vpn_next
+    const/4 v6, 0x1
+
+    :vpn_next
+    add-int/lit8 v4, v4, 0x1
+    goto :vpn_loop
+
+    :vpn_loop_done
+    if-nez v6, :ret_cell
+
+    :chk_unmetered
+    # NET_CAPABILITY_NOT_METERED = 11 (0xb)
+    const/16 v2, 0xb
+    invoke-virtual {v1, v2}, Landroid/net/NetworkCapabilities;->hasCapability(I)Z
+    move-result v2
+    if-nez v2, :ret_wifi
+
     :ret_cell
     const-string v0, "cellular"
     return-object v0

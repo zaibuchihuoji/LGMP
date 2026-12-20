@@ -39,6 +39,10 @@
     invoke-direct {v2}, Landroid/os/Bundle;-><init>()V
     const-string v3, "shizuku:attach-package-name"
     const-string v4, "com.apple.android.music"
+    if-eqz p0, :put_attach_pkg
+    invoke-virtual {p0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
+    move-result-object v4
+    :put_attach_pkg
     invoke-virtual {v2, v3, v4}, Landroid/os/Bundle;->putString(Ljava/lang/String;Ljava/lang/String;)V
     const-string v3, "shizuku:attach-api-version"
     const/16 v4, 0xd
@@ -59,6 +63,7 @@
     :recycle_tx
     invoke-virtual {v0}, Landroid/os/Parcel;->recycle()V
     invoke-virtual {v1}, Landroid/os/Parcel;->recycle()V
+    invoke-static {p0}, Lcom/liquidglass/music/ShizukuXmsfHelper;->healXmsfIfPermitted(Landroid/content/Context;)V
     const-string v0, "window.__onShizukuStateChanged && window.__onShizukuStateChanged()"
     invoke-static {v0}, Lcom/liquidglass/music/MediaSessionHelper;->dispatchJs(Ljava/lang/String;)V
     :try_end
@@ -221,7 +226,24 @@
     const-string v5, "-c"
     aput-object v5, v3, v4
     const/4 v4, 0x2
-    const-string v5, "appops set com.apple.android.music POST_PROMOTED_NOTIFICATIONS allow"
+    new-instance v5, Ljava/lang/StringBuilder;
+    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
+    const-string v4, "appops set "
+    invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    sget-object v4, Lcom/liquidglass/music/MediaSessionHelper;->appCtx:Landroid/content/Context;
+    if-eqz v4, :def_unlock_pkg
+    invoke-virtual {v4}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
+    move-result-object v4
+    goto :app_unlock_pkg
+    :def_unlock_pkg
+    const-string v4, "com.apple.android.music"
+    :app_unlock_pkg
+    invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v4, " POST_PROMOTED_NOTIFICATIONS allow"
+    invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v5
+    const/4 v4, 0x2
     aput-object v5, v3, v4
     invoke-virtual {v1, v3}, Landroid/os/Parcel;->writeStringArray([Ljava/lang/String;)V
     const/4 v3, 0x0

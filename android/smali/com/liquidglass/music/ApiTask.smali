@@ -91,6 +91,7 @@
 .method public run()V
     .registers 9
     const-string v0, "{}"
+    const/4 v7, 0x0
     :try_start
     new-instance v1, Ljava/lang/StringBuilder;
     invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
@@ -105,6 +106,7 @@
     invoke-virtual {v2}, Ljava/net/URL;->openConnection()Ljava/net/URLConnection;
     move-result-object v2
     check-cast v2, Ljava/net/HttpURLConnection;
+    move-object v7, v2
     const/16 v3, 0x1194
     invoke-virtual {v2, v3}, Ljava/net/HttpURLConnection;->setConnectTimeout(I)V
     const/16 v3, 0x1b58
@@ -186,7 +188,7 @@
     move-result-object v3
 
     :check_stream
-    if-eqz v3, :deliver
+    if-eqz v3, :disc_ok
     invoke-virtual {v2}, Ljava/net/HttpURLConnection;->getContentEncoding()Ljava/lang/String;
     move-result-object v4
     if-eqz v4, :wrap_reader
@@ -221,8 +223,20 @@
     invoke-virtual {v4}, Ljava/io/BufferedReader;->close()V
     invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
     move-result-object v0
+    :disc_ok
+    if-eqz v7, :deliver
+    invoke-virtual {v7}, Ljava/net/HttpURLConnection;->disconnect()V
     :try_end
-    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :deliver
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_api
+    goto :deliver
+
+    :catch_api
+    move-exception v3
+    if-eqz v7, :deliver
+    :try_disc_api
+    invoke-virtual {v7}, Ljava/net/HttpURLConnection;->disconnect()V
+    :try_disc_api_end
+    .catch Ljava/lang/Throwable; {:try_disc_api .. :try_disc_api_end} :deliver
 
     :deliver
     :try_deliver_start

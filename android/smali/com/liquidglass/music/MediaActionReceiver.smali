@@ -80,8 +80,6 @@
     invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v1
     if-eqz v1, :chk_prev
-    const/4 v1, 0x0
-    sput-boolean v1, Lcom/liquidglass/music/AudioFocusListener;->pausedByTransient:Z
     const-string v1, "window.__nativeMediaAction && window.__nativeMediaAction('pause')"
     invoke-static {v1}, Lcom/liquidglass/music/MediaSessionHelper;->dispatchJs(Ljava/lang/String;)V
     return-void

@@ -221,9 +221,47 @@
     return-void
 .end method
 
+.method public static healXmsfIfPermitted(Landroid/content/Context;)V
+    .locals 4
+    if-eqz p0, :done
+    invoke-static {}, Lcom/liquidglass/music/VendorIslandHelper;->isHyperOs()Z
+    move-result v0
+    if-eqz v0, :done
+    invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->isRunning()Z
+    move-result v0
+    if-eqz v0, :done
+    invoke-static {}, Lcom/liquidglass/music/ShizukuHelper;->checkSelfPermission()Z
+    move-result v0
+    if-eqz v0, :done
+    :try_heal
+    invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
+    move-result-object v0
+    if-nez v0, :ctx_ok
+    move-object v0, p0
+    :ctx_ok
+    new-instance v1, Lcom/liquidglass/music/ShizukuXmsfHelper;
+    const/4 v2, 0x0
+    const/4 v3, -0x1
+    invoke-direct {v1, v0, v2, v3}, Lcom/liquidglass/music/ShizukuXmsfHelper;-><init>(Landroid/content/Context;Landroid/app/Notification;I)V
+    sget-object v0, Lcom/liquidglass/music/ShizukuXmsfHelper;->EXEC:Ljava/util/concurrent/ExecutorService;
+    invoke-interface {v0, v1}, Ljava/util/concurrent/ExecutorService;->execute(Ljava/lang/Runnable;)V
+    :try_heal_end
+    .catch Ljava/lang/Throwable; {:try_heal .. :try_heal_end} :done
+    :done
+    return-void
+.end method
+
 .method public run()V
     .locals 5
     iget v0, p0, Lcom/liquidglass/music/ShizukuXmsfHelper;->myGen:I
+    const/4 v1, -0x1
+    if-ne v0, v1, :normal_pulse
+    iget-object v1, p0, Lcom/liquidglass/music/ShizukuXmsfHelper;->ctx:Landroid/content/Context;
+    const/4 v2, 0x1
+    invoke-static {v1, v2}, Lcom/liquidglass/music/ShizukuXmsfHelper;->setXmsfNetworkingEnabled(Landroid/content/Context;Z)Z
+    return-void
+
+    :normal_pulse
     sget v1, Lcom/liquidglass/music/ShizukuXmsfHelper;->dispatchGen:I
     if-ne v0, v1, :done
 

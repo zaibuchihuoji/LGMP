@@ -90,6 +90,7 @@
     iput-object v1, p0, Lcom/liquidglass/music/MainActivity;->webView:Landroid/webkit/WebView;
 
     invoke-static {p0, v1}, Lcom/liquidglass/music/MediaSessionHelper;->init(Landroid/content/Context;Landroid/webkit/WebView;)V
+    invoke-static {p0}, Lcom/liquidglass/music/ShizukuXmsfHelper;->healXmsfIfPermitted(Landroid/content/Context;)V
 
     invoke-virtual {v1}, Landroid/webkit/WebView;->getSettings()Landroid/webkit/WebSettings;
     move-result-object v2
@@ -227,5 +228,52 @@
     sput-boolean v0, Lcom/liquidglass/music/MediaSessionHelper;->forceFreshAlert:Z
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->postRefreshOnMainLooper()V
     :done
+    return-void
+.end method
+
+.method protected onResume()V
+    .locals 3
+    invoke-super {p0}, Landroid/app/Activity;->onResume()V
+    iget-object v0, p0, Lcom/liquidglass/music/MainActivity;->webView:Landroid/webkit/WebView;
+    if-eqz v0, :done
+    :try_resume_js
+    const-string v1, "window.__onAndroidAppResume&&window.__onAndroidAppResume()"
+    const/4 v2, 0x0
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->evaluateJavascript(Ljava/lang/String;Landroid/webkit/ValueCallback;)V
+    :try_resume_js_end
+    .catch Ljava/lang/Throwable; {:try_resume_js .. :try_resume_js_end} :done
+    :done
+    return-void
+.end method
+
+.method protected onDestroy()V
+    .locals 3
+    invoke-static {}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->stop()V
+    invoke-static {p0}, Lcom/liquidglass/music/ShizukuXmsfHelper;->healXmsfIfPermitted(Landroid/content/Context;)V
+    const/4 v0, 0x0
+    iput-object v0, p0, Lcom/liquidglass/music/MainActivity;->fileCallback:Landroid/webkit/ValueCallback;
+    iget-object v1, p0, Lcom/liquidglass/music/MainActivity;->webView:Landroid/webkit/WebView;
+    iput-object v0, p0, Lcom/liquidglass/music/MainActivity;->webView:Landroid/webkit/WebView;
+    if-eqz v1, :call_super
+    invoke-static {v1}, Lcom/liquidglass/music/MediaSessionHelper;->detachWebView(Landroid/webkit/WebView;)V
+    :try_wv
+    invoke-virtual {v1}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+    move-result-object v2
+    instance-of v0, v2, Landroid/view/ViewGroup;
+    if-eqz v0, :after_rm_parent
+    check-cast v2, Landroid/view/ViewGroup;
+    invoke-virtual {v2, v1}, Landroid/view/ViewGroup;->removeView(Landroid/view/View;)V
+    :after_rm_parent
+    const-string v0, "AndroidBridge"
+    invoke-virtual {v1, v0}, Landroid/webkit/WebView;->removeJavascriptInterface(Ljava/lang/String;)V
+    invoke-virtual {v1}, Landroid/webkit/WebView;->stopLoading()V
+    const/4 v0, 0x0
+    invoke-virtual {v1, v0}, Landroid/webkit/WebView;->setWebChromeClient(Landroid/webkit/WebChromeClient;)V
+    invoke-virtual {v1}, Landroid/view/ViewGroup;->removeAllViews()V
+    invoke-virtual {v1}, Landroid/webkit/WebView;->destroy()V
+    :try_wv_end
+    .catch Ljava/lang/Throwable; {:try_wv .. :try_wv_end} :call_super
+    :call_super
+    invoke-super {p0}, Landroid/app/Activity;->onDestroy()V
     return-void
 .end method

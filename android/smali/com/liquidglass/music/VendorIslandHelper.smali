@@ -548,7 +548,7 @@
     new-instance v3, Landroid/graphics/Paint;
     const/4 v4, 0x1
     invoke-direct {v3, v4}, Landroid/graphics/Paint;-><init>(I)V
-    const v4, -0x5dc45
+    const v4, -0x5dcc5
     invoke-virtual {v3, v4}, Landroid/graphics/Paint;->setColor(I)V
     const/high16 v4, 0x43000000
     const/high16 v5, 0x42b00000
@@ -735,9 +735,72 @@
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_err
     :catch_err
     move-exception v0
-    const v0, 0x7f020008
+    sget v0, Lcom/liquidglass/music/NotifViewsHelper;->resSmallNote:I
     invoke-static {p0, v0}, Landroid/graphics/drawable/Icon;->createWithResource(Landroid/content/Context;I)Landroid/graphics/drawable/Icon;
     move-result-object v0
+    return-object v0
+.end method
+
+.method public static buildMinimalFallbackNotification(Landroid/content/Context;Ljava/lang/String;)Landroid/app/Notification;
+    .locals 3
+    if-nez p0, :has_ctx
+    const/4 v0, 0x0
+    return-object v0
+    :has_ctx
+    invoke-static {p0}, Lcom/liquidglass/music/NotifViewsHelper;->initResIds(Landroid/content/Context;)V
+    invoke-static {p0}, Lcom/liquidglass/music/LiveIslandHelper;->ensureChannel(Landroid/content/Context;)V
+    invoke-static {p0}, Lcom/liquidglass/music/MediaSessionHelper;->ensureSession(Landroid/content/Context;)V
+    sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
+    const/16 v1, 0x1a
+    if-lt v0, v1, :old_fb_b
+    if-nez p1, :ch_ok
+    const-string p1, "liuli_media_silent_v3"
+    :ch_ok
+    new-instance v0, Landroid/app/Notification$Builder;
+    invoke-direct {v0, p0, p1}, Landroid/app/Notification$Builder;-><init>(Landroid/content/Context;Ljava/lang/String;)V
+    goto :fb_b_ready
+    :old_fb_b
+    new-instance v0, Landroid/app/Notification$Builder;
+    invoke-direct {v0, p0}, Landroid/app/Notification$Builder;-><init>(Landroid/content/Context;)V
+    :fb_b_ready
+    sget v1, Lcom/liquidglass/music/NotifViewsHelper;->resSmallNote:I
+    invoke-virtual {v0, v1}, Landroid/app/Notification$Builder;->setSmallIcon(I)Landroid/app/Notification$Builder;
+    const-string v1, "LGMP"
+    invoke-virtual {v0, v1}, Landroid/app/Notification$Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
+    const-string v1, ""
+    invoke-virtual {v0, v1}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
+    const/4 v2, 0x1
+    invoke-virtual {v0, v2}, Landroid/app/Notification$Builder;->setOnlyAlertOnce(Z)Landroid/app/Notification$Builder;
+    invoke-virtual {v0}, Landroid/app/Notification$Builder;->build()Landroid/app/Notification;
+    move-result-object v0
+    return-object v0
+.end method
+
+.method public static safePrefixChars(Ljava/lang/String;I)Ljava/lang/String;
+    .locals 3
+    if-eqz p0, :ret_empty
+    if-lez p1, :ret_empty
+    invoke-virtual {p0}, Ljava/lang/String;->length()I
+    move-result v0
+    if-le v0, p1, :ret_orig
+    move v1, p1
+    add-int/lit8 v2, v1, -0x1
+    invoke-virtual {p0, v2}, Ljava/lang/String;->charAt(I)C
+    move-result v2
+    invoke-static {v2}, Ljava/lang/Character;->isHighSurrogate(C)Z
+    move-result v2
+    if-eqz v2, :do_sub
+    add-int/lit8 v1, v1, -0x1
+    if-lez v1, :ret_empty
+    :do_sub
+    const/4 v0, 0x0
+    invoke-virtual {p0, v0, v1}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+    :ret_orig
+    return-object p0
+    :ret_empty
+    const-string v0, ""
     return-object v0
 .end method
 
@@ -822,9 +885,9 @@
     return-object v0
 .end method
 
-# Halcyon-style CJK visual-weight prefix slicer (CJK char = 2 units, ASCII = 1 unit)
+# Halcyon-style CJK visual-weight prefix slicer (CJK/Emoji surrogate pair = 2 units, ASCII = 1 unit)
 .method private static takeByVisualWeight(Ljava/lang/String;I)Ljava/lang/String;
-    .locals 6
+    .locals 7
     if-eqz p0, :empty
     invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
     move-result-object p0
@@ -837,6 +900,16 @@
     if-ge v2, v0, :slice
     invoke-virtual {p0, v2}, Ljava/lang/String;->charAt(I)C
     move-result v3
+    invoke-static {v3}, Ljava/lang/Character;->isHighSurrogate(C)Z
+    move-result v4
+    if-eqz v4, :bmp_char
+    add-int/lit8 v6, v2, 0x1
+    if-ge v6, v0, :bmp_char
+    const/4 v5, 0x2
+    const/4 v6, 0x2
+    goto :chk_w
+    :bmp_char
+    const/4 v6, 0x1
     const/16 v4, 0x20
     if-gt v3, v4, :non_ws
     const/4 v5, 0x0
@@ -852,7 +925,7 @@
     add-int v4, v1, v5
     if-gt v4, p1, :slice
     move v1, v4
-    add-int/lit8 v2, v2, 0x1
+    add-int/2addr v2, v6
     goto :loop
     :slice
     const/4 v3, 0x0
@@ -999,9 +1072,7 @@
     move-result v0
     if-lez v0, :done
     const/16 v1, 0x24
-    if-le v0, v1, :len_ok
-    const/4 v0, 0x0
-    invoke-virtual {p1, v0, v1}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+    invoke-static {p1, v1}, Lcom/liquidglass/music/VendorIslandHelper;->safePrefixChars(Ljava/lang/String;I)Ljava/lang/String;
     move-result-object p1
     :len_ok
     :try_extra
@@ -1051,7 +1122,7 @@
     invoke-virtual {v0}, Ljava/lang/Class;->newInstance()Ljava/lang/Object;
     move-result-object v1
 
-    # Try building two-color ProgressStyle$Segment list (Crimson #FFFA233B + #40FFFFFF)
+    # Build single continuous 100-unit Apple Crimson (#FFFA233B = -0x5dcc5) ProgressStyle$Segment with styledByProgress=true
     :try_seg
     const-string v2, "android.app.Notification$ProgressStyle$Segment"
     invoke-static {v2}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
@@ -1070,41 +1141,22 @@
     move-result-object v2
 
     new-instance v6, Ljava/util/ArrayList;
-    const/4 v7, 0x2
-    invoke-direct {v6, v7}, Ljava/util/ArrayList;-><init>(I)V
-    if-lez p1, :chk_rem
+    invoke-direct {v6, v3}, Ljava/util/ArrayList;-><init>(I)V
     new-array v7, v3, [Ljava/lang/Object;
-    invoke-static {p1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+    const/16 v8, 0x64
+    invoke-static {v8}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
     move-result-object v8
     aput-object v8, v7, v5
     invoke-virtual {v4, v7}, Ljava/lang/reflect/Constructor;->newInstance([Ljava/lang/Object;)Ljava/lang/Object;
     move-result-object v7
     new-array v8, v3, [Ljava/lang/Object;
-    const v9, -0x5dc45
+    const v9, -0x5dcc5
     invoke-static {v9}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
     move-result-object v9
     aput-object v9, v8, v5
     invoke-virtual {v2, v7, v8}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
     invoke-virtual {v6, v7}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
 
-    :chk_rem
-    rsub-int/lit8 v7, p1, 0x64
-    if-lez v7, :apply_segs
-    new-array v8, v3, [Ljava/lang/Object;
-    invoke-static {v7}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
-    move-result-object v7
-    aput-object v7, v8, v5
-    invoke-virtual {v4, v8}, Ljava/lang/reflect/Constructor;->newInstance([Ljava/lang/Object;)Ljava/lang/Object;
-    move-result-object v7
-    new-array v8, v3, [Ljava/lang/Object;
-    const v9, 0x40ffffff
-    invoke-static {v9}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
-    move-result-object v9
-    aput-object v9, v8, v5
-    invoke-virtual {v2, v7, v8}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
-    invoke-virtual {v6, v7}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
-
-    :apply_segs
     new-array v2, v3, [Ljava/lang/Class;
     const-class v4, Ljava/util/List;
     aput-object v4, v2, v5
@@ -1127,7 +1179,7 @@
     invoke-virtual {v0, v5, v4}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
     move-result-object v4
     new-array v5, v2, [Ljava/lang/Object;
-    sget-object v6, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+    sget-object v6, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
     aput-object v6, v5, v3
     invoke-virtual {v4, v1, v5}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 
@@ -1258,6 +1310,31 @@
     invoke-static {p0, v5, v4, v6}, Landroid/app/PendingIntent;->getActivity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
     move-result-object v4
     invoke-virtual {v1, v4}, Landroid/app/Notification$Builder;->setContentIntent(Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
+
+    # Playback controls on expanded HyperOS Live Updates card (Prev / Pause / Next, unique PendingIntent reqCodes)
+    const-string v4, "com.liquidglass.music.ACTION_PREV"
+    const/16 v5, 0x71
+    invoke-static {p0, v4, v5}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
+    move-result-object v4
+    sget v5, Lcom/liquidglass/music/NotifViewsHelper;->resPrev:I
+    const-string v6, "\u4e0a\u4e00\u9996"
+    invoke-virtual {v1, v5, v6, v4}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
+
+    const-string v4, "com.liquidglass.music.ACTION_TOGGLE"
+    const/16 v5, 0x72
+    invoke-static {p0, v4, v5}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
+    move-result-object v4
+    sget v5, Lcom/liquidglass/music/NotifViewsHelper;->resPause:I
+    const-string v6, "\u6682\u505c"
+    invoke-virtual {v1, v5, v6, v4}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
+
+    const-string v4, "com.liquidglass.music.ACTION_NEXT"
+    const/16 v5, 0x73
+    invoke-static {p0, v4, v5}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
+    move-result-object v4
+    sget v5, Lcom/liquidglass/music/NotifViewsHelper;->resNext:I
+    const-string v6, "\u4e0b\u4e00\u9996"
+    invoke-virtual {v1, v5, v6, v4}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 
     # Full-length ShortCriticalText (no 7-char slice!)
     invoke-static {v1, v3}, Lcom/liquidglass/music/VendorIslandHelper;->applyFullShortCriticalText(Landroid/app/Notification$Builder;Ljava/lang/String;)V
@@ -1420,7 +1497,7 @@
     invoke-static {p0, v8, v9}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
     move-result-object v8
     new-instance v9, Landroid/app/Notification$Action$Builder;
-    const v5, 0x7f020005
+    sget v5, Lcom/liquidglass/music/NotifViewsHelper;->resPause:I
     const-string v10, "\u6682\u505c"
     invoke-direct {v9, v5, v10, v8}, Landroid/app/Notification$Action$Builder;-><init>(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)V
     invoke-virtual {v9}, Landroid/app/Notification$Action$Builder;->build()Landroid/app/Notification$Action;
@@ -1696,7 +1773,7 @@
     move-object v5, v6
     :hl_ok
 
-    const v3, 0x7f020008
+    sget v3, Lcom/liquidglass/music/NotifViewsHelper;->resSmallNote:I
     invoke-virtual {v1, v3}, Landroid/app/Notification$Builder;->setSmallIcon(I)Landroid/app/Notification$Builder;
     sget-object v3, Lcom/liquidglass/music/MediaSessionHelper;->lastCoverBitmap:Landroid/graphics/Bitmap;
     if-nez v3, :has_cov

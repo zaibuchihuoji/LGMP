@@ -126,6 +126,9 @@
     sget v1, Landroid/os/Build$VERSION;->SDK_INT:I
     const/16 v2, 0x1a
     if-lt v1, v2, :legacy_s
+    const-string v1, "EXTRA_FGS"
+    const/4 v2, 0x1
+    invoke-virtual {v0, v1, v2}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
     invoke-virtual {p0, v0}, Landroid/content/Context;->startForegroundService(Landroid/content/Intent;)Landroid/content/ComponentName;
     goto :mark_run
     :legacy_s
@@ -189,16 +192,53 @@
     return-void
 .end method
 
+.method private satisfyFgsContractBeforeStop()V
+    .locals 4
+    :try_sat
+    sget-object v0, Lcom/liquidglass/music/HyperIslandLyricService;->pendingNotification:Landroid/app/Notification;
+    if-nez v0, :has_notif
+    const-string v0, "lgmp_hyper_focus_v2"
+    invoke-static {p0, v0}, Lcom/liquidglass/music/VendorIslandHelper;->buildMinimalFallbackNotification(Landroid/content/Context;Ljava/lang/String;)Landroid/app/Notification;
+    move-result-object v0
+    :has_notif
+    if-eqz v0, :done_sat
+    const/16 v1, 0x3eb
+    sget v2, Landroid/os/Build$VERSION;->SDK_INT:I
+    const/16 v3, 0x1d
+    if-lt v2, v3, :legacy_sat
+    const/4 v2, 0x2
+    invoke-virtual {p0, v1, v0, v2}, Landroid/app/Service;->startForeground(ILandroid/app/Notification;I)V
+    goto :mark_sat
+    :legacy_sat
+    invoke-virtual {p0, v1, v0}, Landroid/app/Service;->startForeground(ILandroid/app/Notification;)V
+    :mark_sat
+    const/4 v0, 0x1
+    iput-boolean v0, p0, Lcom/liquidglass/music/HyperIslandLyricService;->foregroundStarted:Z
+    :try_sat_end
+    .catch Ljava/lang/Throwable; {:try_sat .. :try_sat_end} :done_sat
+    :done_sat
+    return-void
+.end method
+
 .method public onStartCommand(Landroid/content/Intent;II)I
     .locals 5
     const/4 v4, 0x2
+    const/4 v3, 0x0
     if-eqz p1, :chk_pending
+    const-string v0, "EXTRA_FGS"
+    invoke-virtual {p1, v0, v3}, Landroid/content/Intent;->getBooleanExtra(Ljava/lang/String;Z)Z
+    move-result v3
     invoke-virtual {p1}, Landroid/content/Intent;->getAction()Ljava/lang/String;
     move-result-object v0
     const-string v1, "ACTION_STOP"
     invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v0
     if-eqz v0, :chk_pending
+    iget-boolean v0, p0, Lcom/liquidglass/music/HyperIslandLyricService;->foregroundStarted:Z
+    if-nez v0, :do_stop_fg
+    if-eqz v3, :do_stop_fg
+    invoke-direct {p0}, Lcom/liquidglass/music/HyperIslandLyricService;->satisfyFgsContractBeforeStop()V
+    :do_stop_fg
     const/4 v0, 0x0
     iput-boolean v0, p0, Lcom/liquidglass/music/HyperIslandLyricService;->foregroundStarted:Z
     sput-boolean v0, Lcom/liquidglass/music/HyperIslandLyricService;->serviceRunning:Z
@@ -216,7 +256,19 @@
     :chk_pending
     sget-object v0, Lcom/liquidglass/music/HyperIslandLyricService;->pendingNotification:Landroid/app/Notification;
     if-nez v0, :publish_it
+    iget-boolean v0, p0, Lcom/liquidglass/music/HyperIslandLyricService;->foregroundStarted:Z
+    if-nez v0, :null_stop_fg
+    if-eqz v3, :null_stop_only
+    invoke-direct {p0}, Lcom/liquidglass/music/HyperIslandLyricService;->satisfyFgsContractBeforeStop()V
+    :null_stop_fg
+    const/4 v0, 0x1
+    :try_sf2
+    invoke-virtual {p0, v0}, Landroid/app/Service;->stopForeground(Z)V
+    :try_sf2_end
+    .catch Ljava/lang/Throwable; {:try_sf2 .. :try_sf2_end} :null_stop_only
+    :null_stop_only
     const/4 v0, 0x0
+    iput-boolean v0, p0, Lcom/liquidglass/music/HyperIslandLyricService;->foregroundStarted:Z
     sput-boolean v0, Lcom/liquidglass/music/HyperIslandLyricService;->serviceRunning:Z
     invoke-virtual {p0}, Landroid/app/Service;->stopSelf()V
     return v4
@@ -260,6 +312,7 @@
     const/4 v0, 0x0
     iput-boolean v0, p0, Lcom/liquidglass/music/HyperIslandLyricService;->foregroundStarted:Z
     sput-boolean v0, Lcom/liquidglass/music/HyperIslandLyricService;->serviceRunning:Z
+    invoke-static {p0}, Lcom/liquidglass/music/ShizukuXmsfHelper;->healXmsfIfPermitted(Landroid/content/Context;)V
     invoke-super {p0}, Landroid/app/Service;->onDestroy()V
     return-void
 .end method

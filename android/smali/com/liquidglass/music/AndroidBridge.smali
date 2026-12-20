@@ -173,6 +173,32 @@
     return-object v0
 .end method
 
+.method public clearNeteaseWebCookie()V
+    .locals 3
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    :try_start
+    invoke-static {}, Landroid/webkit/CookieManager;->getInstance()Landroid/webkit/CookieManager;
+    move-result-object v0
+    if-eqz v0, :done
+    const-string v1, "https://music.163.com"
+    const-string v2, "MUSIC_U=; Max-Age=0; Path=/"
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/CookieManager;->setCookie(Ljava/lang/String;Ljava/lang/String;)V
+    const-string v2, "MUSIC_U=; Max-Age=0; Domain=.163.com; Path=/"
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/CookieManager;->setCookie(Ljava/lang/String;Ljava/lang/String;)V
+    const-string v2, "__csrf=; Max-Age=0; Path=/"
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/CookieManager;->setCookie(Ljava/lang/String;Ljava/lang/String;)V
+    const-string v2, "__csrf=; Max-Age=0; Domain=.163.com; Path=/"
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/CookieManager;->setCookie(Ljava/lang/String;Ljava/lang/String;)V
+    const-string v2, "MUSIC_A_T=; Max-Age=0; Domain=.163.com; Path=/"
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/CookieManager;->setCookie(Ljava/lang/String;Ljava/lang/String;)V
+    invoke-virtual {v0}, Landroid/webkit/CookieManager;->flush()V
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :done
+    :done
+    return-void
+.end method
+
 .method public requestNeteaseApi(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .registers 11
     .annotation runtime Landroid/webkit/JavascriptInterface;
@@ -205,6 +231,14 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
     invoke-static {p1}, Lcom/liquidglass/music/LiveIslandHelper;->setEnabled(Z)V
+    return-void
+.end method
+
+.method public setNativeCardLyricEnabled(Z)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1}, Lcom/liquidglass/music/MediaSessionHelper;->setNativeCardLyricEnabled(Z)V
     return-void
 .end method
 
@@ -275,6 +309,25 @@
     return-void
 .end method
 
+.method public isInMultiWindowMode()Z
+    .locals 2
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    const/4 v1, 0x0
+    :try_start
+    iget-object v0, p0, Lcom/liquidglass/music/AndroidBridge;->act:Landroid/app/Activity;
+    if-eqz v0, :ret
+    invoke-virtual {v0}, Landroid/app/Activity;->isInMultiWindowMode()Z
+    move-result v1
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch_mw
+    goto :ret
+    :catch_mw
+    move-exception v0
+    :ret
+    return v1
+.end method
+
 .method public setPlaybackSpeed(F)V
     .locals 0
     .annotation runtime Landroid/webkit/JavascriptInterface;
@@ -336,6 +389,87 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
     invoke-static {p1}, Lcom/liquidglass/music/VendorIslandHelper;->setHyperForceFocusMode(Z)V
+    return-void
+.end method
+
+.method public requestHttpProxy(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+    .locals 9
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    new-instance v0, Lcom/liquidglass/music/GenericHttpTask;
+    iget-object v1, p0, Lcom/liquidglass/music/AndroidBridge;->webView:Landroid/webkit/WebView;
+    move-object v2, p1
+    move-object v3, p2
+    move-object v4, p3
+    move-object v5, p4
+    move-object v6, p5
+    move v7, p6
+    invoke-direct/range {v0 .. v7}, Lcom/liquidglass/music/GenericHttpTask;-><init>(Landroid/webkit/WebView;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+    invoke-static {v0}, Lcom/liquidglass/music/GenericHttpTask;->submit(Lcom/liquidglass/music/GenericHttpTask;)V
+    return-void
+.end method
+
+.method public setConcurrentAudioEnabled(Z)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->setEnabled(Z)V
+    return-void
+.end method
+
+.method public concurrentPlayUrl(Ljava/lang/String;IFF)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1, p2, p3, p4}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->playUrl(Ljava/lang/String;IFF)V
+    return-void
+.end method
+
+.method public concurrentPause()V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->pause()V
+    return-void
+.end method
+
+.method public concurrentResume()V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->resume()V
+    return-void
+.end method
+
+.method public concurrentSeekTo(I)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->seekTo(I)V
+    return-void
+.end method
+
+.method public concurrentSetVolume(F)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->setVolume(F)V
+    return-void
+.end method
+
+.method public concurrentSetSpeed(F)V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {p1}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->setSpeed(F)V
+    return-void
+.end method
+
+.method public concurrentStop()V
+    .locals 0
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+    invoke-static {}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->stop()V
     return-void
 .end method
 

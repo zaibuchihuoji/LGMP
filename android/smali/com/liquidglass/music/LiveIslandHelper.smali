@@ -25,10 +25,15 @@
 
 .method public static setEnabled(Z)V
     .locals 1
+    sget-boolean v0, Lcom/liquidglass/music/LiveIslandHelper;->atomicIslandEnabled:Z
+    if-eq v0, p0, :done
     sput-boolean p0, Lcom/liquidglass/music/LiveIslandHelper;->atomicIslandEnabled:Z
     const/4 v0, 0x0
     sput-object v0, Lcom/liquidglass/music/LiveIslandHelper;->lastLiveSig:Ljava/lang/String;
+    sget-object v0, Lcom/liquidglass/music/MediaSessionHelper;->lastTitle:Ljava/lang/String;
+    if-eqz v0, :done
     invoke-static {}, Lcom/liquidglass/music/MediaSessionHelper;->refreshSessionAndNotification()V
+    :done
     return-void
 .end method
 
@@ -148,9 +153,7 @@
     move-result v1
     if-lez v1, :step_prog
     const/4 v2, 0x7
-    if-le v1, v2, :len_ok
-    const/4 v1, 0x0
-    invoke-virtual {p1, v1, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+    invoke-static {p1, v2}, Lcom/liquidglass/music/VendorIslandHelper;->safePrefixChars(Ljava/lang/String;I)Ljava/lang/String;
     move-result-object p1
     :len_ok
     invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
@@ -484,7 +487,7 @@
     invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
     invoke-virtual {v1, v4}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 
-    const v2, 0x7f020008
+    sget v2, Lcom/liquidglass/music/NotifViewsHelper;->resSmallNote:I
     invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setSmallIcon(I)Landroid/app/Notification$Builder;
 
     # On ColorOS Fluid Cloud, render live 96x96 circular progress-ring SmallIcon! (Preserves v3 String!)
@@ -522,7 +525,7 @@
     invoke-virtual {v1, v2}, Landroid/app/Notification$Builder;->setContentIntent(Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 
     const-string v2, "com.liquidglass.music.ACTION_PREV"
-    const/16 v4, 0x68
+    const/16 v4, 0x71
     invoke-static {p0, v2, v4}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
     move-result-object v2
     const v4, 0x01080025
@@ -530,7 +533,7 @@
     invoke-virtual {v1, v4, v5, v2}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 
     const-string v2, "com.liquidglass.music.ACTION_TOGGLE"
-    const/16 v4, 0x69
+    const/16 v4, 0x72
     invoke-static {p0, v2, v4}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
     move-result-object v2
     const v4, 0x01080023
@@ -538,7 +541,7 @@
     invoke-virtual {v1, v4, v5, v2}, Landroid/app/Notification$Builder;->addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 
     const-string v2, "com.liquidglass.music.ACTION_NEXT"
-    const/16 v4, 0x6a
+    const/16 v4, 0x73
     invoke-static {p0, v2, v4}, Lcom/liquidglass/music/MediaSessionHelper;->makeActionPendingIntent(Landroid/content/Context;Ljava/lang/String;I)Landroid/app/PendingIntent;
     move-result-object v2
     const v4, 0x01080022

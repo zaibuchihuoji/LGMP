@@ -141,24 +141,56 @@
     goto :scale_bmp
 
     :fetch_http
+    invoke-static {v0}, Lcom/liquidglass/music/GenericHttpTask;->isSafeExternalHttpUrl(Ljava/lang/String;)Z
+    move-result v1
+    if-eqz v1, :done
     new-instance v1, Ljava/net/URL;
     invoke-direct {v1, v0}, Ljava/net/URL;-><init>(Ljava/lang/String;)V
     invoke-virtual {v1}, Ljava/net/URL;->openConnection()Ljava/net/URLConnection;
     move-result-object v2
+    check-cast v2, Ljava/net/HttpURLConnection;
+    :try_cov_http
     const/16 v3, 0xfa0
-    invoke-virtual {v2, v3}, Ljava/net/URLConnection;->setConnectTimeout(I)V
-    invoke-virtual {v2, v3}, Ljava/net/URLConnection;->setReadTimeout(I)V
-    const-string v3, "Referer"
+    invoke-virtual {v2, v3}, Ljava/net/HttpURLConnection;->setConnectTimeout(I)V
+    invoke-virtual {v2, v3}, Ljava/net/HttpURLConnection;->setReadTimeout(I)V
+    const-string v3, "gtimg.cn"
+    invoke-virtual {v0, v3}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v3
+    if-nez v3, :cov_ref_qq
+    const-string v3, "qq.com"
+    invoke-virtual {v0, v3}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v3
+    if-nez v3, :cov_ref_qq
+    const-string v3, "kugou.com"
+    invoke-virtual {v0, v3}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v3
+    if-nez v3, :cov_ref_kg
     const-string v4, "https://music.163.com/"
-    invoke-virtual {v2, v3, v4}, Ljava/net/URLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
+    goto :set_cov_ref
+    :cov_ref_qq
+    const-string v4, "https://y.qq.com/"
+    goto :set_cov_ref
+    :cov_ref_kg
+    const-string v4, "https://www.kugou.com/"
+    :set_cov_ref
+    const-string v3, "Referer"
+    invoke-virtual {v2, v3, v4}, Ljava/net/HttpURLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
     const-string v3, "User-Agent"
-    const-string v4, "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36"
-    invoke-virtual {v2, v3, v4}, Ljava/net/URLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
-    invoke-virtual {v2}, Ljava/net/URLConnection;->getInputStream()Ljava/io/InputStream;
+    const-string v4, "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"
+    invoke-virtual {v2, v3, v4}, Ljava/net/HttpURLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
+    invoke-virtual {v2}, Ljava/net/HttpURLConnection;->getInputStream()Ljava/io/InputStream;
     move-result-object v3
     invoke-static {v3}, Landroid/graphics/BitmapFactory;->decodeStream(Ljava/io/InputStream;)Landroid/graphics/Bitmap;
     move-result-object v4
     invoke-virtual {v3}, Ljava/io/InputStream;->close()V
+    :try_cov_http_end
+    .catchall {:try_cov_http .. :try_cov_http_end} :catch_cov_disc
+    invoke-virtual {v2}, Ljava/net/HttpURLConnection;->disconnect()V
+    goto :scale_bmp
+    :catch_cov_disc
+    move-exception v1
+    invoke-virtual {v2}, Ljava/net/HttpURLConnection;->disconnect()V
+    throw v1
 
     :scale_bmp
     if-eqz v4, :done
