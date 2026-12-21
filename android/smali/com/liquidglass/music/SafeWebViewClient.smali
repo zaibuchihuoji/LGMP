@@ -31,6 +31,18 @@
 
 .method private static inferAudioMime(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
     .locals 3
+    # QQ Music CDN serves raw FLAC streams with bogus Content-Type: audio/x-ogg; check explicit .flac URL first
+    if-eqz p1, :chk_hdr
+    invoke-virtual {p1}, Ljava/lang/String;->toLowerCase()Ljava/lang/String;
+    move-result-object v0
+    const-string v1, ".flac"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v1
+    if-eqz v1, :chk_hdr
+    const-string v0, "audio/flac"
+    return-object v0
+
+    :chk_hdr
     if-eqz p0, :by_url
     const/16 v0, 0x3b
     invoke-virtual {p0, v0}, Ljava/lang/String;->indexOf(I)I

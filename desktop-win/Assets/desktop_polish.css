@@ -1,0 +1,1094 @@
+/* ==================== LGMP Windows PC Desktop Layout & Native Chrome ==================== */
+
+:root {
+  --safe-top: 34px;
+  --safe-bottom: 14px;
+  --pc-sidebar-w: 224px;
+  --pc-topbar-h: 54px;
+  --pc-playerbar-h: 78px;
+}
+
+/* Crisp thin desktop scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(17, 18, 22, 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(17, 18, 22, 0.28);
+}
+
+body {
+  overscroll-behavior: none;
+}
+
+/* Hide ALL Android/mobile-only actions & toggles everywhere on Windows */
+#ctx-concurrent-audio-item,
+#ctx-landscape-item,
+#ctx-vendor-island-item,
+#np-landscape-btn,
+#np-exit-landscape-btn {
+  display: none !important;
+}
+
+/* ==================== Mini-Mode & Full-Screen Now Playing Compact Top Titlebar ==================== */
+#lgmp-win-titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 34px;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 14px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  color: rgba(20, 22, 28, 0.72);
+  transition: color 0.2s ease;
+}
+
+body.lgmp-pc-mode:not(.lgmp-pc-np-open) #lgmp-win-titlebar {
+  display: none !important;
+}
+
+body.lgmp-win-dark-chrome #lgmp-win-titlebar {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+#lgmp-win-drag-area {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.lgmp-win-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.72;
+}
+
+.lgmp-win-brand-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fa233b;
+  box-shadow: 0 0 8px rgba(250, 35, 59, 0.35);
+}
+
+.lgmp-win-controls {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  gap: 2px;
+  pointer-events: auto;
+}
+
+.lgmp-wbtn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  height: 28px;
+  min-width: 34px;
+  padding: 0 8px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+
+.lgmp-wbtn:hover {
+  background: rgba(17, 18, 22, 0.075);
+}
+
+/* Scope dark-chrome hover strictly to mini/now-playing bar, NEVER to the white PC topbar */
+body.lgmp-win-dark-chrome #lgmp-win-titlebar .lgmp-wbtn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.lgmp-wbtn:active {
+  transform: scale(0.95);
+}
+
+.lgmp-wbtn.lgmp-wbtn-pill {
+  min-width: auto;
+  padding: 0 10px;
+  height: 25px;
+  font-size: 11.5px;
+  border-radius: 999px;
+  margin-right: 2px;
+}
+
+.lgmp-wbtn.lgmp-wbtn-pill.active {
+  background: rgba(250, 35, 59, 0.13);
+  color: #fa233b;
+}
+
+body.lgmp-win-dark-chrome #lgmp-win-titlebar .lgmp-wbtn.lgmp-wbtn-pill.active {
+  background: rgba(250, 35, 59, 0.28);
+  color: #ff6b7c;
+}
+
+.lgmp-wbtn-sep {
+  width: 1px;
+  height: 13px;
+  background: currentColor;
+  opacity: 0.16;
+  margin: 0 4px;
+}
+
+.lgmp-wbtn.lgmp-wbtn-close:hover,
+body.lgmp-win-dark-chrome #lgmp-win-titlebar .lgmp-wbtn.lgmp-wbtn-close:hover {
+  background: #e81123;
+  color: #ffffff;
+}
+
+/* ==================== PC 3-Zone Shell (Hidden in Mini Mode < 700px) ==================== */
+#lgmp-pc-sidebar,
+#lgmp-pc-topbar,
+#lgmp-pc-playerbar {
+  display: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', -apple-system, sans-serif;
+}
+
+body.lgmp-pc-mode #lgmp-pc-sidebar,
+body.lgmp-pc-mode #lgmp-pc-topbar,
+body.lgmp-pc-mode #lgmp-pc-playerbar {
+  display: flex;
+}
+
+/* Hide all floating mobile/tablet dock chrome in PC mode */
+body.lgmp-pc-mode .bottom-dock-row,
+body.lgmp-pc-mode #floating-mini-player,
+body.lgmp-pc-mode #dock-webgl-lens,
+body.lgmp-pc-mode .bottom-chrome-scrim,
+body.lgmp-pc-mode #view-home > .home-top-nav,
+body.lgmp-pc-mode #view-library > .home-top-nav,
+body.lgmp-pc-mode #view-roam > .home-top-nav {
+  display: none !important;
+}
+
+/* ==================== Zone 1: Left Fixed Navigation Sidebar ==================== */
+#lgmp-pc-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: var(--pc-playerbar-h);
+  width: var(--pc-sidebar-w);
+  z-index: 820;
+  flex-direction: column;
+  background: #f6f6f8;
+  border-right: 1px solid rgba(17, 18, 22, 0.065);
+  overflow: hidden;
+}
+
+.pc-side-brand {
+  height: var(--pc-topbar-h);
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  cursor: default;
+}
+
+.pc-side-logo {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: linear-gradient(145deg, #ff475c 0%, #fa233b 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(250, 35, 59, 0.28);
+  flex-shrink: 0;
+}
+
+.pc-side-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #14151a;
+}
+
+.pc-side-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 10px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pc-side-section {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #8c909c;
+  padding: 14px 10px 6px 10px;
+}
+
+.pc-side-section:first-child {
+  padding-top: 6px;
+}
+
+.pc-nav-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8.5px 11px;
+  border-radius: 10px;
+  color: #2c2e36;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+  font-family: inherit;
+}
+
+.pc-nav-item svg {
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+.pc-nav-item:hover {
+  background: rgba(17, 18, 22, 0.055);
+  color: #111216;
+}
+
+.pc-nav-item.active {
+  background: rgba(250, 35, 59, 0.11);
+  color: #fa233b;
+  font-weight: 700;
+}
+
+.pc-nav-item.active svg {
+  opacity: 1;
+  color: #fa233b;
+}
+
+.pc-nav-badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: #8c909c;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(17, 18, 22, 0.045);
+}
+
+.pc-side-pl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pc-side-pl-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6.5px 10px;
+  border-radius: 9px;
+  color: #3a3d47;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.13s ease, color 0.13s ease;
+  font-family: inherit;
+}
+
+.pc-side-pl-item:hover {
+  background: rgba(17, 18, 22, 0.055);
+  color: #111216;
+}
+
+.pc-side-pl-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(17, 18, 22, 0.08);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pc-side-pl-thumb img,
+.pc-side-pl-thumb svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pc-side-pl-name {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pc-side-footer {
+  padding: 10px 10px 12px 10px;
+  border-top: 1px solid rgba(17, 18, 22, 0.06);
+  flex-shrink: 0;
+}
+
+.pc-side-user-btn {
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.72);
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 18, 28, 0.05);
+  transition: background-color 0.15s ease;
+  font-family: inherit;
+}
+
+.pc-side-user-btn:hover {
+  background: #ffffff;
+}
+
+.pc-side-user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff5e73, #fa233b);
+  color: #fff;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pc-side-user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pc-side-user-meta {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+
+.pc-side-user-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #16171d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pc-side-user-sub {
+  font-size: 10.5px;
+  color: #7d818e;
+  margin-top: 1px;
+}
+
+/* ==================== Zone 2: Top Header Bar ==================== */
+#lgmp-pc-topbar {
+  position: fixed;
+  top: 0;
+  left: var(--pc-sidebar-w);
+  right: 0;
+  height: var(--pc-topbar-h);
+  z-index: 840;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 22px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-bottom: 1px solid rgba(17, 18, 22, 0.055);
+  color: rgba(20, 22, 28, 0.82);
+}
+
+body.lgmp-pc-mode.lgmp-pc-np-open #lgmp-pc-topbar {
+  display: none !important;
+}
+
+.pc-top-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.pc-back-btn {
+  appearance: none;
+  border: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(17, 18, 22, 0.055);
+  color: #1a1c22;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.pc-back-btn:hover:not(:disabled) {
+  background: rgba(17, 18, 22, 0.11);
+}
+
+.pc-back-btn:disabled {
+  opacity: 0.30;
+  cursor: default;
+}
+
+.pc-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: clamp(240px, 28vw, 360px);
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: rgba(17, 18, 22, 0.052);
+  border: 1px solid transparent;
+  cursor: text;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pc-search-box:focus-within {
+  background: #ffffff;
+  border-color: rgba(250, 35, 59, 0.38);
+  box-shadow: 0 0 0 3px rgba(250, 35, 59, 0.08);
+}
+
+.pc-search-box svg {
+  color: #7c808d;
+  flex-shrink: 0;
+}
+
+#lgmp-pc-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: #14151a;
+  font-family: inherit;
+}
+
+#lgmp-pc-search-input::placeholder {
+  color: #8f93a0;
+}
+
+.pc-top-drag-spacer {
+  flex: 1;
+  height: 100%;
+  min-width: 24px;
+}
+
+/* ==================== Zone 3: Main Right Workspace & Tablet-Rail Override Reset ==================== */
+body.lgmp-pc-mode .studio-stage {
+  padding: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  background: #ffffff !important;
+}
+
+body.lgmp-pc-mode .phone-frame#app-shell {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+body.lgmp-pc-mode .main-tabs-container {
+  position: fixed !important;
+  left: var(--pc-sidebar-w) !important;
+  top: var(--pc-topbar-h) !important;
+  right: 0 !important;
+  bottom: var(--pc-playerbar-h) !important;
+  width: auto !important;
+  height: auto !important;
+  overflow: hidden !important;
+  background: #ffffff;
+}
+
+/* Completely neutralize ALL body.is-tablet-rail & body.is-tablet-dock-row ghost margins/paddings! */
+body.lgmp-pc-mode .main-tab-page,
+body.lgmp-pc-mode.is-tablet-rail .main-tab-page,
+body.lgmp-pc-mode.is-tablet-dock-row .main-tab-page {
+  padding: 18px 32px 32px 32px !important;
+  max-width: none !important;
+}
+
+body.lgmp-pc-mode #view-lab,
+body.lgmp-pc-mode.is-tablet-rail #view-lab {
+  padding: 0 0 28px 0 !important;
+}
+
+body.lgmp-pc-mode #view-lab .profile-hero-banner {
+  padding-top: 28px !important;
+}
+
+body.lgmp-pc-mode .profile-sheet-body,
+body.lgmp-pc-mode.is-tablet-rail .profile-sheet-body {
+  max-width: 1280px !important;
+  padding-left: 32px !important;
+  padding-right: 32px !important;
+}
+
+body.lgmp-pc-mode #view-home > .section-row-header,
+body.lgmp-pc-mode.is-tablet-rail #view-home > .section-row-header,
+body.lgmp-pc-mode #view-home > .album-square-scroll,
+body.lgmp-pc-mode.is-tablet-rail #view-home > .album-square-scroll {
+  max-width: 1360px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+body.lgmp-pc-mode #view-home > .coverflow-stage {
+  max-width: 740px !important;
+  margin: 4px auto 14px auto !important;
+}
+
+/* True PC responsive multi-column grids for Home music cards */
+body.lgmp-pc-mode #rec-music-scroll,
+body.lgmp-pc-mode #recent-play-scroll,
+body.lgmp-pc-mode #dj-radio-scroll {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)) !important;
+  gap: 20px 18px !important;
+  overflow: visible !important;
+  padding: 4px 0 12px 0 !important;
+}
+
+body.lgmp-pc-mode #rec-music-scroll .square-card,
+body.lgmp-pc-mode #recent-play-scroll .square-card,
+body.lgmp-pc-mode #dj-radio-scroll .square-card {
+  width: 100% !important;
+  flex-shrink: initial !important;
+  cursor: pointer;
+}
+
+body.lgmp-pc-mode #rec-music-scroll .square-art,
+body.lgmp-pc-mode #recent-play-scroll .square-art,
+body.lgmp-pc-mode #dj-radio-scroll .square-art {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 14px !important;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+body.lgmp-pc-mode .square-card:hover .square-art {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(15, 18, 28, 0.14);
+}
+
+body.lgmp-pc-mode #view-library .lib-page-pad,
+body.lgmp-pc-mode.is-tablet-rail #view-library .lib-page-pad {
+  max-width: 1200px !important;
+  padding: 6px 0 28px 0 !important;
+}
+
+body.lgmp-pc-mode #view-library #lib-artists-scroll,
+body.lgmp-pc-mode.is-tablet-rail #view-library #lib-artists-scroll {
+  margin: 0 !important;
+  padding: 6px 2px 16px 2px !important;
+}
+
+body.lgmp-pc-mode #view-roam,
+body.lgmp-pc-mode.is-tablet-rail #view-roam {
+  padding: 22px 32px 28px 32px !important;
+}
+
+/* Playlist Detail & Settings open cleanly inside the right PC workspace */
+body.lgmp-pc-mode #playlist-detail-page,
+body.lgmp-pc-mode.is-tablet-rail #playlist-detail-page,
+body.lgmp-pc-mode #profile-tools-drawer,
+body.lgmp-pc-mode.is-tablet-rail #profile-tools-drawer {
+  position: fixed !important;
+  left: var(--pc-sidebar-w) !important;
+  top: var(--pc-topbar-h) !important;
+  right: 0 !important;
+  bottom: var(--pc-playerbar-h) !important;
+  width: auto !important;
+  height: auto !important;
+  z-index: 810 !important;
+  padding: 0 0 28px 0 !important;
+  border-radius: 0 !important;
+}
+
+/* Remove duplicate < 返回 button inside sub-page sticky bars (PC topbar already has <) */
+body.lgmp-pc-mode #playlist-detail-page #pld-back-btn,
+body.lgmp-pc-mode #profile-tools-drawer #profile-drawer-close-btn {
+  display: none !important;
+}
+
+body.lgmp-pc-mode #playlist-detail-page .pld-sticky-bar,
+body.lgmp-pc-mode.is-tablet-rail #playlist-detail-page .pld-sticky-bar {
+  padding: 14px 32px 10px 32px !important;
+  max-width: 1200px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  width: 100% !important;
+  justify-content: space-between !important;
+}
+
+body.lgmp-pc-mode #playlist-detail-page .pld-nav-title,
+body.lgmp-pc-mode #profile-tools-drawer .pld-nav-title {
+  text-align: left !important;
+  font-size: 18px !important;
+  font-weight: 800 !important;
+}
+
+body.lgmp-pc-mode #profile-tools-drawer .pld-sticky-bar {
+  padding: 14px 32px 10px 32px !important;
+  max-width: 884px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  width: 100% !important;
+  justify-content: flex-start !important;
+}
+
+body.lgmp-pc-mode .playlist-detail-page .pld-hero-wrap,
+body.lgmp-pc-mode.is-tablet-rail .playlist-detail-page .pld-hero-wrap,
+body.lgmp-pc-mode .playlist-detail-page .pld-search-wrap,
+body.lgmp-pc-mode.is-tablet-rail .playlist-detail-page .pld-search-wrap,
+body.lgmp-pc-mode .playlist-detail-page .pld-track-list,
+body.lgmp-pc-mode.is-tablet-rail .playlist-detail-page .pld-track-list {
+  padding-left: 32px !important;
+  padding-right: 32px !important;
+}
+
+/* ==================== Strict Z-Index Layering: Now Playing, Queue, Popovers & Modals ==================== */
+
+/* Full-screen Ambient Rhythm Now Playing covers entire PC window cleanly */
+body.lgmp-pc-mode #now-playing-sheet {
+  z-index: 2100 !important;
+}
+
+/* Play Queue Backdrop & Full-Height Right Slide-Over Drawer */
+body.lgmp-pc-mode #np-queue-backdrop {
+  z-index: 2250 !important;
+}
+
+body.lgmp-pc-mode #np-queue-sheet {
+  position: fixed !important;
+  left: auto !important;
+  right: 16px !important;
+  top: calc(var(--pc-topbar-h) + 12px) !important;
+  bottom: calc(var(--pc-playerbar-h) + 14px) !important;
+  width: 380px !important;
+  max-width: calc(100vw - 32px) !important;
+  max-height: none !important;
+  border-radius: 20px !important;
+  padding: 18px 18px 14px 18px !important;
+  z-index: 2300 !important;
+  transform: translateX(calc(100% + 36px)) !important;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  box-shadow: 0 24px 64px rgba(15, 18, 28, 0.18), 0 0 0 1px rgba(17, 18, 22, 0.06) !important;
+}
+
+body.lgmp-pc-mode #np-queue-sheet.open {
+  transform: translateX(0) !important;
+}
+
+body.lgmp-pc-mode #np-queue-sheet .profile-sheet-grabber {
+  display: none !important;
+}
+
+body.lgmp-pc-mode #np-queue-sheet .queue-list-scroll {
+  max-height: none !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+
+/* Context Menu / 5-Band EQ / Speed / Quality Popover ALWAYS above Now Playing & PC Chrome! */
+body.lgmp-pc-mode #context-menu-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2500 !important;
+}
+
+/* Dialog Modals (New Playlist, Add to Playlist, Offline Cache Mgr, Rename) ALWAYS on top! */
+body.lgmp-pc-mode #app-dialog-modal {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2600 !important;
+}
+
+body.lgmp-pc-mode #avatar-crop-modal {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2650 !important;
+}
+
+body.lgmp-pc-mode #glass-toast {
+  z-index: 2800 !important;
+  top: 66px !important;
+}
+
+/* ==================== Zone 4: Full-Width Classic PC Bottom Player Bar ==================== */
+#lgmp-pc-playerbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--pc-playerbar-h);
+  z-index: 860;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(26px);
+  -webkit-backdrop-filter: blur(26px);
+  border-top: 1px solid rgba(17, 18, 22, 0.075);
+}
+
+/* Full-width top-edge interactive seek bar */
+.pc-seek-wrap {
+  position: absolute;
+  top: -6px;
+  left: 0;
+  right: 0;
+  height: 13px;
+  cursor: pointer;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+}
+
+.pc-seek-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  background: rgba(17, 18, 22, 0.07);
+  transition: height 0.14s ease;
+}
+
+.pc-seek-wrap:hover .pc-seek-track,
+.pc-seek-wrap.dragging .pc-seek-track {
+  height: 5px;
+}
+
+.pc-seek-fill {
+  position: relative;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #ff475c 0%, #fa233b 100%);
+  border-radius: 0 999px 999px 0;
+}
+
+.pc-seek-thumb {
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fa233b;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(250, 35, 59, 0.4);
+  transform: translateY(-50%) scale(0);
+  transition: transform 0.14s ease;
+}
+
+.pc-seek-wrap:hover .pc-seek-thumb,
+.pc-seek-wrap.dragging .pc-seek-thumb {
+  transform: translateY(-50%) scale(1);
+}
+
+.pc-player-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
+  align-items: center;
+  padding: 0 22px;
+  gap: 16px;
+}
+
+/* Left: Album Cover + Title/Artist + Fav */
+.pc-p-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pc-p-cover-btn {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: none;
+  padding: 0;
+  background: #eceef2;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(15, 18, 28, 0.10);
+}
+
+.pc-p-cover-slot {
+  width: 100%;
+  height: 100%;
+}
+
+.pc-p-cover-slot img,
+.pc-p-cover-slot svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pc-p-cover-hover {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 17, 22, 0.45);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.pc-p-cover-btn:hover .pc-p-cover-hover {
+  opacity: 1;
+}
+
+.pc-p-meta {
+  min-width: 0;
+  cursor: pointer;
+}
+
+.pc-p-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #14151a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.pc-p-title:hover {
+  color: #fa233b;
+}
+
+.pc-p-artist {
+  font-size: 12px;
+  color: #777b88;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+/* Center: Transport Controls */
+.pc-p-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.pc-icon-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #3a3d47;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+  font-family: inherit;
+}
+
+.pc-icon-btn:hover {
+  background: rgba(17, 18, 22, 0.065);
+  color: #111216;
+}
+
+.pc-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.pc-icon-btn.active {
+  color: #fa233b;
+  background: rgba(250, 35, 59, 0.10);
+}
+
+.pc-play-main-btn {
+  appearance: none;
+  border: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #16171d;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(17, 18, 22, 0.18);
+  transition: background-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.pc-play-main-btn:hover {
+  background: #fa233b;
+  box-shadow: 0 8px 20px rgba(250, 35, 59, 0.30);
+  transform: scale(1.04);
+}
+
+.pc-play-main-btn:active {
+  transform: scale(0.96);
+}
+
+/* Right: Time + EQ + Volume + Queue */
+.pc-p-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pc-p-time {
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #848894;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.pc-vol-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 2px;
+}
+
+#lgmp-pc-vol-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 82px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(17, 18, 22, 0.12);
+  outline: none;
+  cursor: pointer;
+}
+
+#lgmp-pc-vol-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #16171d;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+#lgmp-pc-vol-slider:hover::-webkit-slider-thumb {
+  background: #fa233b;
+  transform: scale(1.18);
+}
+
+/* ==================== Drag & Drop Import Overlay ==================== */
+#lgmp-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2900;
+  background: rgba(248, 249, 252, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#lgmp-drop-overlay.show {
+  display: flex;
+}
+
+.lgmp-drop-card {
+  padding: 36px 56px;
+  border-radius: 26px;
+  border: 2px dashed rgba(250, 35, 59, 0.45);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 24px 60px rgba(15, 18, 28, 0.12);
+  text-align: center;
+}
+
+.lgmp-drop-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #14151a;
+  margin-bottom: 6px;
+}
+
+.lgmp-drop-sub {
+  font-size: 13px;
+  color: #6b707c;
+}

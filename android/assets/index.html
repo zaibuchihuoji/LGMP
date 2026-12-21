@@ -12957,16 +12957,23 @@ const REAL_COVERS = {"be_the_one": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
       }
 
       function _playCurrentNetworkOrLocalFallback(track, seq, resumeAt) {
-        if (track && track.platform === "qq" && track.qqMid && !(track.streamUrl && track.streamUrlTs && (Date.now() - track.streamUrlTs) < 600000)) {
+          if (track && track.platform === "qq" && track.qqMid && !(track.streamUrl && track.streamUrlTs && (Date.now() - track.streamUrlTs) < 600000)) {
           resolveQqTrackStreamUrl(track).then((u) => {
             if (seq !== playRequestSeq || !state.isPlaying) return;
             if (u) {
               if (typeof resetTrialSkipCounter === "function") resetTrialSkipCounter();
               track.streamUrl = u;
               track.streamUrlTs = Date.now();
+              if (track._qqIsTrialClip) {
+                showToast(track._qqAuthExpired
+                  ? "QQ音乐登录凭证已过期，当前仅播放试听片段（请重新扫码）"
+                  : "该曲目为 QQ音乐 VIP 专享，当前播放官方试听片段");
+              }
               tryPlayStreamUrl(u, track, seq, false, resumeAt);
             } else {
-              showToast("该 QQ音乐曲目需登录绿钻或暂无版权，已切换合成试听");
+              showToast(track._qqAuthExpired
+                ? "QQ音乐登录凭证已过期，请点击头像重新扫码登录"
+                : "该 QQ音乐曲目需登录绿钻或暂无版权，已切换合成试听");
               startSynthEngine(track);
             }
           });
@@ -16524,7 +16531,7 @@ ${state.playbackRate || 1}`;
             return (c === "x" ? r : ((r & 0x3) | 0x8)).toString(16);
           });
           kgMid = BigInt("0x" + lgMd5Hex(kgGuid)).toString(10);
-          kgDfid = lgMd5Hex(kgGuid + ":dfid").slice(0, 24).toUpperCase();
+          kgDfid = "-";
         }
         return {
           platform: plat,
@@ -16541,11 +16548,20 @@ ${state.playbackRate || 1}`;
           hours: 0,
           cookie: "",
           musickey: "",
+          openid: "",
+          unionid: "",
+          refreshToken: "",
+          refreshKey: "",
+          accessToken: "",
+          musickeyCreateTime: 0,
+          keyExpiresIn: 0,
           token: "",
           loginType: 2,
           guid: kgGuid,
           mid: kgMid,
           dfid: kgDfid,
+          dfidRegistered: false,
+          tokenAppId: "",
           likedMeta: null,
           likedTracks: [],
           likedIds: [],
@@ -17006,28 +17022,142 @@ ${state.playbackRate || 1}`;
         startInlineQrLoginSession(plat);
       }
 
-      // ==================== QQ 音乐接口驱动 (5-Step OAuth + 微信扫码 + 歌单/喜欢/取流/双语歌词) ====================
+      // ==================== QQ 音乐接口驱动 (5-Step OAuth + 微信扫码 + 自动续签 + 新版RPC歌单/喜欢/取流/双语歌词) ====================
       const _QQ_GUID = "3588403840";
+      const _QQ_ANDROID_UA = "QQMusic 20090008(android 13)";
+      let _qqRefreshPromise = null;
+      let _qqRefreshLastFailTs = 0;
+
+      function _qqRandomUuid() {
+        return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+          const r = (Math.random() * 16) | 0;
+          return (c === "x" ? r : ((r & 0x3) | 0x8)).toString(16).toUpperCase();
+        });
+      }
+
+      function _qqInferLoginType(acc) {
+        const a = acc || MultiAccountVault.accounts.qq;
+        if (!a) return 2;
+        if (a.loginType === 1 || a.loginType === 2 || a.loginType === 6) return a.loginType;
+        return String(a.musickey || "").startsWith("W_X") ? 1 : 2;
+      }
+
+      function _qqWriteSongType(songType) {
+        const t = Number(songType || 0) || 0;
+        if (t === 0 || t === 1) return 0;
+        if (t === 5 || t === 111 || t === 112 || t === 113) return t;
+        return 1;
+      }
 
       function _buildQqCookieHeader(acc) {
         const a = acc || MultiAccountVault.accounts.qq;
         if (!a || !a.uid || !a.musickey) return a && a.cookie ? a.cookie : "";
         const uin = String(a.uid).replace(/^o0*/, "");
         const key = String(a.musickey);
-        const lt = a.loginType || (key.startsWith("W_X") ? 1 : 2);
+        const lt = _qqInferLoginType(a);
         let base = `uin=${uin}; qqmusic_uin=${uin}; qqmusic_key=${key}; qm_keyst=${key}; tmeLoginType=${lt}`;
-        if (lt === 1) base += `; wxuin=${uin}`;
+        if (a.encryptUin) base += `; euin=${a.encryptUin}`;
+        if (lt === 1) {
+          base += `; wxuin=${uin}`;
+          if (a.openid) base += `; wxopenid=${a.openid}`;
+          if (a.unionid) base += `; wxunionid=${a.unionid}`;
+          if (a.refreshToken) base += `; wxrefresh_token=${a.refreshToken}`;
+        } else {
+          if (a.openid) base += `; psrf_qqopenid=${a.openid}`;
+          if (a.accessToken) base += `; psrf_qqaccess_token=${a.accessToken}`;
+          if (a.refreshToken) base += `; psrf_qqrefresh_token=${a.refreshToken}`;
+        }
         return mergeCookieJar(a.cookie || "", base);
       }
 
-      async function qqMusicuPost(payloadObj, useAuth = true) {
+      function _buildQqAndroidComm(acc, useAuth = true, extra = null) {
+        const a = acc || MultiAccountVault.accounts.qq;
+        const comm = {
+          ct: "11",
+          cv: "20090008",
+          v: "20090008",
+          chid: "10003505",
+          tmeAppID: "qqmusic",
+          format: "json"
+        };
+        if (useAuth && a && a.uid && a.musickey) {
+          const uin = String(a.uid).replace(/^o0*/, "");
+          comm.qq = uin;
+          comm.authst = String(a.musickey);
+          comm.tmeLoginType = String(_qqInferLoginType(a));
+        }
+        if (extra && typeof extra === "object") {
+          Object.keys(extra).forEach((k) => {
+            if (extra[k] !== undefined && extra[k] !== null && extra[k] !== "") comm[k] = String(extra[k]);
+          });
+        }
+        return comm;
+      }
+
+      function _buildQqWebComm(acc, useAuth = true, extra = null) {
+        const a = acc || MultiAccountVault.accounts.qq;
+        const uin = (useAuth && a && a.uid) ? String(a.uid).replace(/^o0*/, "") : "0";
+        const key = (useAuth && a && a.musickey) ? String(a.musickey) : "";
+        const gtk = key ? qqHash33(key, 5381) : 5381;
+        const comm = {
+          ct: 24,
+          cv: 4747474,
+          platform: "yqq.json",
+          uin,
+          g_tk: gtk,
+          g_tk_new_20200303: gtk,
+          format: "json",
+          inCharset: "utf-8",
+          outCharset: "utf-8",
+          notice: 0,
+          need_new_code: 1
+        };
+        if (key) {
+          comm.authst = key;
+          comm.tmeLoginType = String(_qqInferLoginType(a));
+        }
+        if (extra && typeof extra === "object") {
+          Object.assign(comm, extra);
+        }
+        return comm;
+      }
+
+      function _applyQqLoginCredential(qAcc, d, fallbackNick, fallbackUid, fallbackLoginType) {
+        if (!qAcc || !d) return false;
+        const musicid = String(d.str_musicid || d.musicid || fallbackUid || "").replace(/^o0*/, "");
+        const musickey = String(d.musickey || d.qm_keyst || "");
+        if (!musicid || !musickey) return false;
+        qAcc.uid = musicid;
+        qAcc.musickey = musickey;
+        const lt = Number(d.loginType || d.login_type || 0) || fallbackLoginType || (musickey.startsWith("W_X") ? 1 : 2);
+        qAcc.loginType = lt;
+        if (d.encryptUin || d.encrypt_uin) qAcc.encryptUin = String(d.encryptUin || d.encrypt_uin);
+        if (d.openid) qAcc.openid = String(d.openid);
+        if (d.unionid) qAcc.unionid = String(d.unionid);
+        if (d.refresh_token) qAcc.refreshToken = String(d.refresh_token);
+        if (d.refresh_key) qAcc.refreshKey = String(d.refresh_key);
+        if (d.access_token) qAcc.accessToken = String(d.access_token);
+        if (d.musickeyCreateTime) qAcc.musickeyCreateTime = Number(d.musickeyCreateTime) || 0;
+        if (d.keyExpiresIn) qAcc.keyExpiresIn = Number(d.keyExpiresIn) || 0;
+        if (d.nick || fallbackNick) qAcc.nickname = String(d.nick || fallbackNick);
+        if (d.headpic) qAcc.avatarUrl = String(d.headpic).replace(/^http:/, "https:");
+        qAcc.loggedIn = true;
+        qAcc.cookie = _buildQqCookieHeader(qAcc);
+        return true;
+      }
+
+      async function qqMusicuPost(payloadObj, useAuth = true, opts = {}) {
         const acc = MultiAccountVault.accounts.qq;
+        const isAndroid = Boolean(opts.android || (payloadObj && payloadObj.comm && String(payloadObj.comm.ct) === "11"));
         const headers = {
           "Referer": "https://y.qq.com/",
           "Origin": "https://y.qq.com",
           "Content-Type": "application/json; charset=UTF-8"
         };
-        if (useAuth && acc && acc.loggedIn) {
+        if (isAndroid) {
+          headers["User-Agent"] = _QQ_ANDROID_UA;
+        }
+        if (useAuth && acc && acc.loggedIn && !opts.omitCookie) {
           const ck = _buildQqCookieHeader(acc);
           if (ck) headers["Cookie"] = ck;
         }
@@ -17035,10 +17165,92 @@ ${state.playbackRate || 1}`;
           url: "https://u.y.qq.com/cgi-bin/musicu.fcg",
           method: "POST",
           headers,
-          body: JSON.stringify(payloadObj)
+          body: JSON.stringify(payloadObj),
+          timeoutMs: opts.timeoutMs || 10000
         });
         if (!resp || !resp.ok || !resp.body) return null;
         try { return JSON.parse(resp.body); } catch (_) { return null; }
+      }
+
+      async function refreshQqCredential(force = false) {
+        const acc = MultiAccountVault.accounts.qq;
+        if (!acc || !acc.uid || !acc.musickey) return false;
+        if (!acc.refreshKey && !acc.refreshToken) return false;
+        const nowSec = Math.floor(Date.now() / 1000);
+        const nearExpiry = acc.musickeyCreateTime > 0 && acc.keyExpiresIn > 0
+          ? (nowSec >= (acc.musickeyCreateTime + acc.keyExpiresIn - 3600))
+          : false;
+        if (!force && !nearExpiry) return false;
+        if (Date.now() - _qqRefreshLastFailTs < 60000) return false;
+        if (_qqRefreshPromise) return _qqRefreshPromise;
+
+        _qqRefreshPromise = (async () => {
+          try {
+            const uin = String(acc.uid).replace(/^o0*/, "");
+            const lt = _qqInferLoginType(acc);
+            let param;
+            if (lt === 1) {
+              param = {
+                openid: acc.openid || "",
+                refresh_token: acc.refreshToken || "",
+                str_musicid: uin,
+                musickey: acc.musickey,
+                unionid: acc.unionid || "",
+                refresh_key: acc.refreshKey || "",
+                loginMode: 2
+              };
+            } else {
+              param = {
+                openid: acc.openid || "",
+                access_token: acc.accessToken || "",
+                refresh_token: acc.refreshToken || "",
+                expired_in: acc.keyExpiresIn || 0,
+                musicid: Number(uin) || 0,
+                musickey: acc.musickey,
+                refresh_key: acc.refreshKey || "",
+                loginMode: 2
+              };
+            }
+            const res = await qqMusicuPost({
+              comm: _buildQqAndroidComm(acc, true, { tmeLoginType: String(lt) }),
+              req_0: {
+                module: "music.login.LoginServer",
+                method: "Login",
+                param
+              }
+            }, false, { android: true });
+            const r0 = res && res.req_0;
+            if (r0 && Number(r0.code) === 0 && r0.data && (r0.data.musickey || r0.data.qm_keyst)) {
+              const ok = _applyQqLoginCredential(acc, r0.data, acc.nickname, uin, lt);
+              if (ok) {
+                persistMultiAccountVault();
+                return true;
+              }
+            }
+          } catch (_) {}
+          _qqRefreshLastFailTs = Date.now();
+          return false;
+        })().finally(() => { _qqRefreshPromise = null; });
+        return _qqRefreshPromise;
+      }
+
+      async function checkQqCredentialStatus() {
+        const acc = MultiAccountVault.accounts.qq;
+        if (!acc || !acc.uid || !acc.musickey) return { valid: false, expired: true, data: null };
+        const res = await qqMusicuPost({
+          comm: _buildQqAndroidComm(acc, true),
+          req_0: {
+            module: "music.UserInfo.userInfoServer",
+            method: "GetLoginUserInfo",
+            param: {}
+          }
+        }, true, { android: true });
+        const r0 = res && res.req_0;
+        if (!r0) return { valid: true, expired: false, data: null }; // network glitch, don't assume expired
+        const c = Number(r0.code);
+        if (c === 0) return { valid: true, expired: false, data: r0.data || null };
+        if (c === 1000 || c === 104400 || c === 104401) return { valid: false, expired: true, data: null };
+        return { valid: true, expired: false, data: r0.data || null };
       }
 
       function mapRawQqSongToTrack(s, forceFav = false) {
@@ -17052,6 +17264,7 @@ ${state.playbackRate || 1}`;
         const albMid = String(albObj.mid || s.albummid || "").trim();
         const albName = String(albObj.name || albObj.title || s.albumname || "QQ音乐").trim();
         const mediaMid = String((s.file && s.file.media_mid) || s.strMediaMid || mid);
+        const tryMid = (Array.isArray(s.vs) && s.vs[0]) ? String(s.vs[0]).trim() : "";
         const picUrl = albMid
           ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${albMid}.jpg`
           : (Array.isArray(s.singer) && s.singer[0] && s.singer[0].mid
@@ -17065,6 +17278,9 @@ ${state.playbackRate || 1}`;
           qqMid: mid,
           qqMediaMid: mediaMid,
           qqId: idNum,
+          qqSongType: Number(s.type || 0) || 0,
+          qqTryMid: tryMid,
+          qqPayPlay: Number((s.pay && s.pay.pay_play) || 0) || 0,
           title,
           artist: singers || "QQ音乐歌手",
           album: albName,
@@ -17080,22 +17296,112 @@ ${state.playbackRate || 1}`;
       async function syncQqAccountProfileAndPlaylists(silent = false) {
         const acc = MultiAccountVault.accounts.qq;
         if (!acc || !acc.uid || !acc.musickey) return;
+
+        // 0. 主动检查凭证是否临近过期或已过期，并尝试静默续签 (LoginServer.Login loginMode=2)
+        await refreshQqCredential(false);
+        let authCheck = await checkQqCredentialStatus();
+        if (authCheck.expired) {
+          const refreshed = await refreshQqCredential(true);
+          if (refreshed) {
+            authCheck = await checkQqCredentialStatus();
+          }
+        }
+        if (authCheck.expired) {
+          if (!silent) showToast("QQ音乐登录凭证已过期，请点击头像重新扫码登录");
+          return;
+        }
+        if (authCheck.data && typeof authCheck.data === "object") {
+          const ud = authCheck.data;
+          if (ud.nick || ud.nickname) acc.nickname = String(ud.nick || ud.nickname);
+          if (ud.headpic || ud.avatar) acc.avatarUrl = String(ud.headpic || ud.avatar).replace(/^http:/, "https:");
+          if (ud.encrypt_uin || ud.encryptUin) acc.encryptUin = String(ud.encrypt_uin || ud.encryptUin);
+        }
+
         const uin = String(acc.uid).replace(/^o0*/, "");
         const gtk = qqHash33(acc.musickey, 5381);
         const ck = _buildQqCookieHeader(acc);
         const hdrs = { "Referer": "https://y.qq.com/n/ryqq/profile", "Cookie": ck };
 
-        // 1. Profile Homepage (nick, headpic, fans, follows, liked disstid & mydiss)
-        let likedTid = 0;
+        let likedTid = Number((acc.likedMeta && acc.likedMeta.qqDissId) || 0) || 0;
         let likedCount = 0;
+        const mergedPls = [];
+        const seenDissIds = new Set();
+        let anyListApiOk = false;
+
+        const pushUniquePl = (pl) => {
+          if (!pl || !pl.qqDissId || pl.qqDissId === "0") return;
+          if (seenDissIds.has(pl.qqDissId)) return;
+          seenDissIds.add(pl.qqDissId);
+          mergedPls.push(pl);
+        };
+
+        // 1. 新版 musicu RPC: 用户自建歌单 + 准确获取「我喜欢」(dirId=201) 的 tid（QQ & 微信登录通用！）
+        try {
+          const crRpc = await qqMusicuPost({
+            comm: _buildQqAndroidComm(acc, true),
+            req_0: {
+              module: "music.musicasset.PlaylistBaseRead",
+              method: "GetPlaylistByUin",
+              param: { uin }
+            },
+            req_1: {
+              module: "VipLogin.VipLoginInter",
+              method: "vip_login_base",
+              param: {}
+            }
+          }, true, { android: true });
+          const r0 = crRpc && crRpc.req_0;
+          if (r0 && Number(r0.code) === 0 && r0.data) {
+            anyListApiOk = true;
+            const vlist = Array.isArray(r0.data.v_playlist) ? r0.data.v_playlist : [];
+            vlist.forEach((d) => {
+              if (!d) return;
+              const dirid = Number(d.dirId !== undefined ? d.dirId : (d.dirid || 0));
+              const tid = Number(d.tid || d.id || 0);
+              const name = String(d.dirName || d.title || d.diss_name || "").trim();
+              if (dirid === 201 || name === "我喜欢") {
+                if (tid) likedTid = tid;
+                if (d.songNum !== undefined || d.songnum !== undefined) {
+                  likedCount = Math.max(likedCount, Number(d.songNum !== undefined ? d.songNum : d.songnum) || 0);
+                }
+                return;
+              }
+              if (!tid || /Qzone背景音乐/i.test(name)) return;
+              if (d.nick && (!acc.nickname || /^QQ音乐/.test(acc.nickname))) acc.nickname = String(d.nick);
+              if (d.avatar && !acc.avatarUrl) acc.avatarUrl = String(d.avatar).replace(/^http:/, "https:");
+              pushUniquePl({
+                id: "qqpl_" + tid,
+                qqDissId: String(tid),
+                dirId: dirid,
+                platform: "qq",
+                name: name || "QQ音乐歌单",
+                count: Number(d.songNum !== undefined ? d.songNum : (d.songnum || 0)),
+                trackCount: Number(d.songNum !== undefined ? d.songNum : (d.songnum || 0)),
+                coverUrl: String(d.picUrl || d.bigpicUrl || d.albumPicUrl || "").replace(/^http:/, "https:"),
+                creator: String(d.nick || acc.nickname || "QQ音乐"),
+                subscribed: false
+              });
+            });
+          }
+          const r1 = crRpc && crRpc.req_1;
+          if (r1 && Number(r1.code) === 0 && r1.data) {
+            const vd = r1.data;
+            const idObj = vd.identity || {};
+            if (Number(vd.svip) > 0) acc.vipLabel = "QQ音乐 · 超级会员";
+            else if (Number(idObj.HugeVip || idObj.huge_vip || idObj.vip) > 0) acc.vipLabel = "QQ音乐 · 绿钻VIP";
+            else acc.vipLabel = "QQ音乐 · 已登录";
+          }
+        } catch (_) {}
+
+        // 2. Legacy c.y.qq.com Profile Homepage (补充 encrypt_uin / 粉丝数 / 关注数 / 头像)
         try {
           const hpResp = await lgHttpProxy({
-            url: `https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg?cid=205360838&ct=20&cv=2276&reqfrom=1&reqtype=0&format=json&inCharset=utf8&outCharset=utf-8&userid=${encodeURIComponent(uin)}&uin=${encodeURIComponent(uin)}&g_tk=${gtk}&g_tk_new_20200303=${gtk}`,
+            url: `https://c6.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg?cid=205360838&ct=20&cv=2276&reqfrom=1&reqtype=0&format=json&inCharset=utf8&outCharset=utf-8&loginUin=${encodeURIComponent(uin)}&hostUin=0&userid=${encodeURIComponent(uin)}&uin=${encodeURIComponent(uin)}&needNewCode=0&g_tk=${gtk}&g_tk_new_20200303=${gtk}`,
             headers: hdrs
           });
           if (hpResp && hpResp.body) {
             const hpJson = JSON.parse(hpResp.body.replace(/^callback\(|^\w+\(|\);?$/g, ""));
-            const data = hpJson && hpJson.data;
+            const data = hpJson && Number(hpJson.code) === 0 ? hpJson.data : null;
             if (data && data.creator) {
               if (data.creator.nick) acc.nickname = String(data.creator.nick);
               if (data.creator.headpic) acc.avatarUrl = String(data.creator.headpic).replace(/^http:/, "https:");
@@ -17108,98 +17414,157 @@ ${state.playbackRate || 1}`;
             if (data && Array.isArray(data.mymusic)) {
               const favCard = data.mymusic.find((m) => Number(m.type) === 1 || /喜欢/.test(String(m.title || ""))) || data.mymusic[0];
               if (favCard) {
-                likedTid = Number(favCard.id || 0);
-                likedCount = Number(favCard.num0 || favCard.num || 0);
+                if (!likedTid && Number(favCard.id || 0)) likedTid = Number(favCard.id);
+                likedCount = Math.max(likedCount, Number(favCard.num0 || favCard.num || 0));
               }
             }
           }
         } catch (_) {}
 
-        // 2. Created Playlists + dirid=201 fallback
-        const mergedPls = [];
-        try {
-          const crResp = await lgHttpProxy({
-            url: `https://c.y.qq.com/rsc/fcgi-bin/fcg_user_created_diss?hostuin=${encodeURIComponent(uin)}&sin=0&size=100&format=json&inCharset=utf8&outCharset=utf-8&g_tk=${gtk}`,
-            headers: hdrs
-          });
-          if (crResp && crResp.body) {
-            const crJson = JSON.parse(crResp.body.replace(/^callback\(|^\w+\(|\);?$/g, ""));
-            const dlist = (crJson && crJson.data && Array.isArray(crJson.data.disslist)) ? crJson.data.disslist : [];
-            dlist.forEach((d) => {
-              if (!d) return;
-              const dirid = Number(d.dirid || 0);
-              const tid = Number(d.tid || 0);
-              const name = String(d.diss_name || "").trim();
-              if (dirid === 201 || name === "我喜欢") {
-                if (tid) likedTid = tid;
-                if (d.song_cnt !== undefined) likedCount = Math.max(likedCount, Number(d.song_cnt) || 0);
-                return;
+        // 3. 若未获取到自建歌单或 encrypt_uin，再补调 legacy fcg_user_created_diss
+        if (!anyListApiOk || !acc.encryptUin) {
+          try {
+            const crResp = await lgHttpProxy({
+              url: `https://c.y.qq.com/rsc/fcgi-bin/fcg_user_created_diss?hostuin=${encodeURIComponent(uin)}&sin=0&size=100&format=json&inCharset=utf8&outCharset=utf-8&g_tk=${gtk}`,
+              headers: hdrs
+            });
+            if (crResp && crResp.body) {
+              const crJson = JSON.parse(crResp.body.replace(/^callback\(|^\w+\(|\);?$/g, ""));
+              if (crJson && Number(crJson.code) === 0 && crJson.data) {
+                anyListApiOk = true;
+                if (crJson.data.encrypt_uin && !acc.encryptUin) acc.encryptUin = String(crJson.data.encrypt_uin);
+                if (crJson.data.hostname && (!acc.nickname || /^QQ音乐/.test(acc.nickname))) acc.nickname = String(crJson.data.hostname);
+                const dlist = Array.isArray(crJson.data.disslist) ? crJson.data.disslist : [];
+                dlist.forEach((d) => {
+                  if (!d) return;
+                  const dirid = Number(d.dirid || 0);
+                  const tid = Number(d.tid || 0);
+                  const name = String(d.diss_name || "").trim();
+                  if (dirid === 201 || name === "我喜欢") {
+                    if (tid) likedTid = tid;
+                    if (d.song_cnt !== undefined) likedCount = Math.max(likedCount, Number(d.song_cnt) || 0);
+                    return;
+                  }
+                  if (!tid || /Qzone背景音乐/i.test(name)) return;
+                  pushUniquePl({
+                    id: "qqpl_" + tid,
+                    qqDissId: String(tid),
+                    dirId: dirid,
+                    platform: "qq",
+                    name: name || "QQ音乐歌单",
+                    count: Number(d.song_cnt || 0),
+                    trackCount: Number(d.song_cnt || 0),
+                    coverUrl: d.diss_cover ? String(d.diss_cover).replace(/^http:/, "https:") : "",
+                    creator: acc.nickname || "QQ音乐",
+                    subscribed: false
+                  });
+                });
               }
-              if (!tid || /Qzone背景音乐/i.test(name)) return;
-              mergedPls.push({
-                id: "qqpl_" + tid,
-                qqDissId: String(tid),
-                dirId: dirid,
-                platform: "qq",
-                name: name || "QQ音乐歌单",
-                count: Number(d.song_cnt || 0),
-                trackCount: Number(d.song_cnt || 0),
-                coverUrl: d.diss_cover ? String(d.diss_cover).replace(/^http:/, "https:") : "",
-                creator: acc.nickname || "QQ音乐",
-                subscribed: false
-              });
-            });
-          }
-        } catch (_) {}
+            }
+          } catch (_) {}
+        }
 
-        // 3. Collected Playlists
-        try {
-          const colResp = await lgHttpProxy({
-            url: `https://c.y.qq.com/fav/fcgi-bin/fcg_get_profile_order_asset.fcg?ct=20&cid=205360956&userid=${encodeURIComponent(uin)}&reqtype=3&sin=0&ein=100&format=json&inCharset=utf8&outCharset=utf-8&g_tk=${gtk}`,
-            headers: hdrs
-          });
-          if (colResp && colResp.body) {
-            const colJson = JSON.parse(colResp.body.replace(/^callback\(|^\w+\(|\);?$/g, ""));
-            const cdlist = (colJson && colJson.data && Array.isArray(colJson.data.cdlist)) ? colJson.data.cdlist : [];
-            cdlist.forEach((c) => {
-              const tid = c && (c.dissid || c.tid);
-              if (!tid) return;
-              mergedPls.push({
-                id: "qqpl_" + tid,
-                qqDissId: String(tid),
-                platform: "qq",
-                name: String(c.dissname || "收藏歌单"),
-                count: Number(c.songnum || 0),
-                trackCount: Number(c.songnum || 0),
-                coverUrl: c.logo ? String(c.logo).replace(/^http:/, "https:") : "",
-                creator: String(c.nickname || "QQ音乐用户"),
-                subscribed: true
+        // 4. 新版 musicu RPC: 收藏歌单 + 主页头部（依赖 encryptUin）
+        if (acc.encryptUin) {
+          try {
+            const favRpc = await qqMusicuPost({
+              comm: _buildQqAndroidComm(acc, true),
+              req_0: {
+                module: "music.musicasset.PlaylistFavRead",
+                method: "CgiGetPlaylistFavInfo",
+                param: { uin: acc.encryptUin, offset: 0, size: 100 }
+              },
+              req_1: {
+                module: "music.UnifiedHomepage.UnifiedHomepageSrv",
+                method: "GetHomepageHeader",
+                param: { uin: acc.encryptUin, IsQueryTabDetail: 1 }
+              }
+            }, true, { android: true });
+            const r0 = favRpc && favRpc.req_0;
+            if (r0 && Number(r0.code) === 0 && r0.data) {
+              anyListApiOk = true;
+              const flist = Array.isArray(r0.data.v_list) ? r0.data.v_list : [];
+              flist.forEach((c) => {
+                const tid = c && (c.tid || c.id || c.dissid);
+                if (!tid) return;
+                pushUniquePl({
+                  id: "qqpl_" + tid,
+                  qqDissId: String(tid),
+                  platform: "qq",
+                  name: String(c.title || c.dirName || c.dissname || "收藏歌单"),
+                  count: Number(c.songnum !== undefined ? c.songnum : (c.songNum || 0)),
+                  trackCount: Number(c.songnum !== undefined ? c.songnum : (c.songNum || 0)),
+                  coverUrl: String(c.picurl || c.picUrl || c.albumPicUrl || c.logo || "").replace(/^http:/, "https:"),
+                  creator: String(c.nickname || c.nick || "QQ音乐用户"),
+                  subscribed: true
+                });
               });
-            });
-          }
-        } catch (_) {}
+            }
+            const baseInfo = favRpc && favRpc.req_1 && favRpc.req_1.data && favRpc.req_1.data.Info && favRpc.req_1.data.Info.BaseInfo;
+            if (baseInfo) {
+              if (baseInfo.Name && (!acc.nickname || /^QQ音乐/.test(acc.nickname))) acc.nickname = String(baseInfo.Name);
+              if (baseInfo.Avatar && !acc.avatarUrl) acc.avatarUrl = String(baseInfo.Avatar).replace(/^http:/, "https:");
+              if (baseInfo.BackgroundImage && !acc.bgUrl) acc.bgUrl = String(baseInfo.BackgroundImage).replace(/^http:/, "https:");
+            }
+          } catch (_) {}
+        }
 
-        acc.playlists = mergedPls;
+        // 5. Legacy Collected Playlists 兜底（若新版未拿到收藏歌单）
+        if (!mergedPls.some((p) => p.subscribed)) {
+          try {
+            const colResp = await lgHttpProxy({
+              url: `https://c.y.qq.com/fav/fcgi-bin/fcg_get_profile_order_asset.fcg?ct=20&cid=205360956&userid=${encodeURIComponent(uin)}&reqtype=3&sin=0&ein=100&format=json&inCharset=utf8&outCharset=utf-8&g_tk=${gtk}`,
+              headers: hdrs
+            });
+            if (colResp && colResp.body) {
+              const colJson = JSON.parse(colResp.body.replace(/^callback\(|^\w+\(|\);?$/g, ""));
+              if (colJson && Number(colJson.code) === 0 && colJson.data) {
+                anyListApiOk = true;
+                const cdlist = Array.isArray(colJson.data.cdlist) ? colJson.data.cdlist : [];
+                cdlist.forEach((c) => {
+                  const tid = c && (c.dissid || c.tid);
+                  if (!tid) return;
+                  pushUniquePl({
+                    id: "qqpl_" + tid,
+                    qqDissId: String(tid),
+                    platform: "qq",
+                    name: String(c.dissname || "收藏歌单"),
+                    count: Number(c.songnum || 0),
+                    trackCount: Number(c.songnum || 0),
+                    coverUrl: c.logo ? String(c.logo).replace(/^http:/, "https:") : "",
+                    creator: String(c.nickname || "QQ音乐用户"),
+                    subscribed: true
+                  });
+                });
+              }
+            }
+          } catch (_) {}
+        }
+
+        if (anyListApiOk || mergedPls.length > 0) {
+          acc.playlists = mergedPls;
+        }
         acc.likedMeta = {
           id: likedTid ? String(likedTid) : "qq_liked_201",
           qqDissId: likedTid ? String(likedTid) : "0",
           dirId: 201,
           name: "我喜欢的音乐",
-          count: likedCount,
+          count: Math.max(likedCount, (acc.likedMeta && acc.likedMeta.count) || 0),
           coverUrl: (acc.likedMeta && acc.likedMeta.coverUrl) || ""
         };
 
-        // 4. Fetch Liked Songs (CgiGetDiss dirid=201 / disstid=likedTid)
+        // 6. Fetch Liked Songs (CgiGetDiss dirid=201 + disstid/enc_host_uin 双保险)
         const rawLikedTracks = await fetchQqPlaylistTracks(likedTid || 0, true);
         const mergedQqLiked = applyPlatformLikeOverrides("qq", (rawLikedTracks && rawLikedTracks.length > 0) ? rawLikedTracks : (acc.likedTracks || []));
-        if (mergedQqLiked.length > 0 || (rawLikedTracks && rawLikedTracks.length === 0)) {
+        if (mergedQqLiked.length > 0 || (rawLikedTracks && rawLikedTracks.length === 0 && anyListApiOk)) {
           acc.likedTracks = mergedQqLiked;
           acc.likedMeta.count = Math.max(mergedQqLiked.length, rawLikedTracks && rawLikedTracks.length ? (acc.likedMeta.count || 0) : mergedQqLiked.length);
           if (mergedQqLiked[0] && mergedQqLiked[0].picUrl) acc.likedMeta.coverUrl = mergedQqLiked[0].picUrl;
         }
 
         acc.loggedIn = true;
-        acc.hours = Math.max(12, mergedPls.length * 16 + (acc.likedMeta.count || 0));
+        acc.cookie = _buildQqCookieHeader(acc);
+        acc.hours = Math.max(12, acc.playlists.length * 16 + (acc.likedMeta.count || 0));
         persistMultiAccountVault();
         if (MultiAccountVault.activePlatform === "qq") {
           applyActivePlatformProfileUI();
@@ -17207,49 +17572,62 @@ ${state.playbackRate || 1}`;
           syncPlatformSwitcherBadgesUI();
           syncDrawerAccountHeaderUI();
         }
-        if (!silent) showToast(`已同步 QQ音乐「${acc.nickname || uin}」· ${mergedPls.length} 个歌单`);
+        if (!silent) showToast(`已同步 QQ音乐「${acc.nickname || uin}」· ${acc.playlists.length} 个歌单 · ${acc.likedMeta.count || 0} 首喜欢`);
       }
 
       async function fetchQqPlaylistTracks(dissId, isLiked = false) {
         const acc = MultiAccountVault.accounts.qq;
-        const uin = (acc && acc.uid) ? String(acc.uid).replace(/^o0*/, "") : "0";
-        const gtk = (acc && acc.musickey) ? qqHash33(acc.musickey, 5381) : 5381;
         const numTid = Number(String(dissId || "0").replace(/^qqpl_/, "")) || 0;
-        const payload = {
-          comm: {
-            ct: 24,
-            cv: 4747474,
-            platform: "yqq.json",
-            uin: uin,
-            authst: (acc && acc.musickey) || "",
-            g_tk: gtk,
-            g_tk_new_20200303: gtk,
-            format: "json",
-            inCharset: "utf-8",
-            outCharset: "utf-8",
-            notice: 0,
-            need_new_code: 1
+        const baseParam = {
+          disstid: numTid,
+          dirid: isLiked ? 201 : 0,
+          tag: 1,
+          userinfo: 1,
+          song_begin: 0,
+          song_num: 300,
+          onlysonglist: 0,
+          orderlist: 1
+        };
+        if (isLiked && acc && acc.encryptUin) {
+          baseParam.enc_host_uin = String(acc.encryptUin);
+        }
+
+        const attempts = [
+          {
+            android: true,
+            comm: _buildQqAndroidComm(acc, true),
+            module: "music.srfDissInfo.DissInfo",
+            method: "CgiGetDiss",
+            param: baseParam
           },
-          req_0: {
+          {
+            android: false,
+            comm: _buildQqWebComm(acc, true),
             module: isLiked ? "music.srfDissInfo.DissInfo" : "music.srfDissInfo.aiDissInfo",
             method: isLiked ? "CgiGetDiss" : "uniform_get_Dissinfo",
-            param: {
-              disstid: numTid,
-              dirid: isLiked ? 201 : 0,
-              tag: 1,
-              userinfo: 1,
-              song_begin: 0,
-              song_num: 300,
-              onlysonglist: 0,
-              orderlist: 1
-            }
+            param: baseParam
           }
-        };
-        const res = await qqMusicuPost(payload, true);
-        const list = (res && res.req_0 && res.req_0.data && Array.isArray(res.req_0.data.songlist))
-          ? res.req_0.data.songlist
-          : [];
-        return list.map((s) => mapRawQqSongToTrack(s, isLiked)).filter(Boolean);
+        ];
+
+        for (const a of attempts) {
+          if (isLiked && !numTid && !baseParam.enc_host_uin) continue;
+          const res = await qqMusicuPost({
+            comm: a.comm,
+            req_0: { module: a.module, method: a.method, param: a.param }
+          }, true, { android: a.android });
+          const r0 = res && res.req_0;
+          const list = (r0 && Number(r0.code) === 0 && r0.data && Array.isArray(r0.data.songlist))
+            ? r0.data.songlist
+            : null;
+          if (list && (list.length > 0 || Number(r0.data.total_song_num || 0) === 0)) {
+            if (isLiked && r0.data.dirinfo && Number(r0.data.dirinfo.id) > 0 && acc && acc.likedMeta && (!acc.likedMeta.qqDissId || acc.likedMeta.qqDissId === "0")) {
+              acc.likedMeta.qqDissId = String(r0.data.dirinfo.id);
+              acc.likedMeta.id = String(r0.data.dirinfo.id);
+            }
+            return list.map((s) => mapRawQqSongToTrack(s, isLiked)).filter(Boolean);
+          }
+        }
+        return [];
       }
 
       async function searchQqMusicCloud(keyword) {
@@ -17282,13 +17660,13 @@ ${state.playbackRate || 1}`;
         if (!songs.length) {
           const sid = String(Math.floor(1e16 + Math.random() * 8.9e16));
           const mobRes = await qqMusicuPost({
-            comm: { ct: 11, cv: 13020508, v: 13020508, tmeAppID: "qqmusic", format: "json" },
+            comm: { ct: "11", cv: "20090008", v: "20090008", tmeAppID: "qqmusic", format: "json" },
             req_0: {
               module: "music.search.SearchCgiService",
               method: "DoSearchForQQMusicMobile",
               param: { query: keyword, search_type: 0, num_per_page: 25, page_num: 1, highlight: 0, searchid: sid }
             }
-          }, true);
+          }, true, { android: true });
           const body = mobRes && mobRes.req_0 && mobRes.req_0.data && mobRes.req_0.data.body;
           const mList = (body && (body.item_song || (body.song && body.song.list))) || [];
           songs = mList.map((s) => mapRawQqSongToTrack(s, false)).filter(Boolean);
@@ -17321,81 +17699,157 @@ ${state.playbackRate || 1}`;
 
       async function resolveQqTrackStreamUrl(track) {
         if (!track || !track.qqMid) return "";
+        track._qqIsTrialClip = false;
+        track._qqAuthExpired = false;
         const acc = MultiAccountVault.accounts.qq;
-        const uin = (acc && acc.loggedIn && acc.uid) ? String(acc.uid).replace(/^o0*/, "") : "0";
-        const authst = (acc && acc.loggedIn && acc.musickey) ? String(acc.musickey) : "";
         const mmid = track.qqMediaMid || track.qqMid;
+        const songType = Number(track.qqSongType || 0) || 0;
         const effBr = typeof getEffectiveStreamBitrate === "function" ? getEffectiveStreamBitrate() : state.ncmBitrate;
 
         const candidates = [];
-        if (effBr >= 999000 && authst) candidates.push(`F000${mmid}.flac`);
+        if (effBr >= 999000) candidates.push(`F000${mmid}.flac`);
         if (effBr >= 320000) candidates.push(`M800${mmid}.mp3`);
-        candidates.push(`M500${mmid}.mp3`, `C400${mmid}.m4a`);
+        candidates.push(`M500${mmid}.mp3`, `C600${mmid}.m4a`, `C400${mmid}.m4a`);
 
-        for (const modPair of [
-          ["music.vkey.GetVkey", "UrlGetVkey"],
-          ["vkey.GetVkeyServer", "CgiGetVkey"]
-        ]) {
-          const payload = {
-            comm: {
-              ct: 24,
-              cv: 4747474,
-              platform: "yqq.json",
-              uin,
-              authst,
-              format: "json"
-            },
-            req_0: {
-              module: modPair[0],
-              method: modPair[1],
-              param: {
-                guid: _QQ_GUID,
-                songmid: candidates.map(() => track.qqMid),
-                songtype: candidates.map(() => 0),
-                uin,
-                loginflag: authst ? 1 : 0,
-                platform: "20",
-                filename: candidates
-              }
+        const pickBestUrl = (data, orderedFiles) => {
+          if (!data || !Array.isArray(data.midurlinfo)) return "";
+          const sips = Array.isArray(data.sip) ? data.sip.filter(Boolean) : [];
+          const httpsSip = (sips.find((s) => /^https:/i.test(s)) || sips[0] || "https://ws.stream.qqmusic.qq.com/").replace(/^http:/, "https:");
+          if (Array.isArray(orderedFiles) && orderedFiles.length > 0) {
+            for (const fn of orderedFiles) {
+              const hit = data.midurlinfo.find((info) => info && info.filename === fn && info.purl);
+              if (hit && hit.purl) return httpsSip + hit.purl;
             }
+          }
+          const anyHit = data.midurlinfo.find((info) => info && info.purl);
+          return (anyHit && anyHit.purl) ? (httpsSip + anyHit.purl) : "";
+        };
+
+        const queryVkeyOnce = async (useAndroid, mod, meth, fileList, useAuth) => {
+          const curAcc = MultiAccountVault.accounts.qq;
+          const authed = Boolean(useAuth && curAcc && curAcc.loggedIn && curAcc.uid && curAcc.musickey);
+          const uin = authed ? String(curAcc.uid).replace(/^o0*/, "") : "0";
+          const comm = useAndroid
+            ? _buildQqAndroidComm(curAcc, authed)
+            : _buildQqWebComm(curAcc, authed);
+          const param = {
+            guid: _QQ_GUID,
+            songmid: fileList ? fileList.map(() => track.qqMid) : [track.qqMid],
+            songtype: fileList ? fileList.map(() => songType) : [songType],
+            uin
           };
-          const res = await qqMusicuPost(payload, true);
-          const data = res && res.req_0 && res.req_0.data;
-          if (data && Array.isArray(data.midurlinfo)) {
-            const sips = Array.isArray(data.sip) ? data.sip : [];
-            const httpsSip = (sips.find((s) => /^https:/i.test(s)) || sips[0] || "https://ws.stream.qqmusic.qq.com/").replace(/^http:/, "https:");
-            const hit = data.midurlinfo.find((info) => info && info.purl);
-            if (hit && hit.purl) return httpsSip + hit.purl;
+          if (useAndroid) {
+            param.ctx = 0;
+          } else {
+            param.loginflag = authed ? 1 : 0;
+            param.platform = "20";
           }
+          if (fileList && fileList.length) param.filename = fileList;
+          const res = await qqMusicuPost({
+            comm,
+            req_0: { module: mod, method: meth, param }
+          }, authed, { android: useAndroid });
+          const r0 = res && res.req_0;
+          const data = r0 && r0.data;
+          const url = pickBestUrl(data, fileList);
+          const saw104003 = Boolean(data && Array.isArray(data.midurlinfo) && data.midurlinfo.some((i) => i && Number(i.result) === 104003));
+          return { url, saw104003, code: r0 ? Number(r0.code) : -1 };
+        };
+
+        const tryFullChain = async (useAuth) => {
+          // 1) Android ct=11 UrlGetVkey (QQ & 微信 loginType=1/2 绿钻主通道)
+          const r1 = await queryVkeyOnce(true, "music.vkey.GetVkey", "UrlGetVkey", candidates, useAuth);
+          if (r1.url) return r1;
+          // 2) Web ct=24 UrlGetVkey (绿钻 FLAC / MP3 双通道)
+          const r2 = await queryVkeyOnce(false, "music.vkey.GetVkey", "UrlGetVkey", candidates, useAuth);
+          if (r2.url) return r2;
+          // 3) Web ct=24 CgiGetVkey (兜底老网关 + 无 filename 探测)
+          const r3 = await queryVkeyOnce(false, "vkey.GetVkeyServer", "CgiGetVkey", candidates, useAuth);
+          if (r3.url) return r3;
+          const r4 = await queryVkeyOnce(false, "vkey.GetVkeyServer", "CgiGetVkey", null, useAuth);
+          if (r4.url) return r4;
+          return { url: "", saw104003: r1.saw104003 || r2.saw104003 || r3.saw104003, code: r1.code };
+        };
+
+        const hasAuth = Boolean(acc && acc.loggedIn && acc.uid && acc.musickey);
+        if (hasAuth) {
+          await refreshQqCredential(false);
         }
-        // Final keyless C400 probe without explicit filename
-        const fbRes = await qqMusicuPost({
-          comm: { ct: 24, cv: 0, format: "json", uin },
-          req_0: {
-            module: "vkey.GetVkeyServer",
-            method: "CgiGetVkey",
-            param: { guid: _QQ_GUID, songmid: [track.qqMid], songtype: [0], uin, loginflag: 1, platform: "20" }
+
+        let res = await tryFullChain(hasAuth);
+        if (res.url) return res.url;
+
+        // 若已登录却拿到 104003/空链接：检查登录态是否过期并尝试一次静默续签 + 重试！
+        if (hasAuth) {
+          const st = await checkQqCredentialStatus();
+          if (st.expired) {
+            const refreshed = await refreshQqCredential(true);
+            if (refreshed) {
+              res = await tryFullChain(true);
+              if (res.url) return res.url;
+            } else {
+              track._qqAuthExpired = true;
+            }
           }
-        }, true);
-        const fbData = fbRes && fbRes.req_0 && fbRes.req_0.data;
-        const fbHit = fbData && fbData.midurlinfo && fbData.midurlinfo[0];
-        if (fbHit && fbHit.purl) {
-          const sip0 = ((fbData.sip && fbData.sip[0]) || "https://ws.stream.qqmusic.qq.com/").replace(/^http:/, "https:");
-          return sip0 + fbHit.purl;
+          // 免费歌防御：避免失效登录态影响免费歌曲取流
+          const anonRes = await tryFullChain(false);
+          if (anonRes.url) return anonRes.url;
+        }
+
+        // VIP 专享曲目且用户未开跳过试听时：尝试官方 RS02 试听片段（优于合成电音）
+        if (!state.skipTrialClips) {
+          let tryMid = track.qqTryMid || "";
+          if (!tryMid) {
+            try {
+              const det = await qqMusicuPost({
+                comm: _buildQqWebComm(null, false),
+                req_0: {
+                  module: "music.pf_song_detail_svr",
+                  method: "get_song_detail_yqq",
+                  param: { song_mid: String(track.qqMid), song_type: songType }
+                }
+              }, false);
+              const ti = det && det.req_0 && det.req_0.data && det.req_0.data.track_info;
+              if (ti && Array.isArray(ti.vs) && ti.vs[0]) {
+                tryMid = String(ti.vs[0]).trim();
+                track.qqTryMid = tryMid;
+              }
+            } catch (_) {}
+          }
+          if (tryMid) {
+            const tryRes = await queryVkeyOnce(true, "music.vkey.GetVkey", "UrlGetVkey", [`RS02${tryMid}.mp3`], false);
+            if (tryRes.url) {
+              track._qqIsTrialClip = true;
+              return tryRes.url;
+            }
+          }
         }
         return "";
       }
 
       async function fetchQqTrackLyrics(track) {
         if (!track || !track.qqMid) return null;
+        const sType = Number(track.qqSongType || 0) || 0;
         const res = await qqMusicuPost({
-          comm: { ct: 24, cv: 4747474, platform: "yqq.json", uin: "0", format: "json" },
+          comm: _buildQqAndroidComm(null, false),
           req_0: {
             module: "music.musichallSong.PlayLyricInfo",
             method: "GetPlayLyricInfo",
-            param: { songMID: track.qqMid, songID: Number(track.qqId || 0), trans: 1, roma: 0, crypt: 0, qrc: 0 }
+            param: {
+              songMid: track.qqMid,
+              songId: Number(track.qqId || 0),
+              type: sType,
+              crypt: 0,
+              lrc_t: 0,
+              qrc: 0,
+              qrc_t: 0,
+              trans: 1,
+              trans_t: 0,
+              roma: 1,
+              roma_t: 0
+            }
           }
-        }, false);
+        }, false, { android: true });
         const d = res && res.req_0 && res.req_0.data;
         let lrc = "", trans = "";
         if (d && d.lyric) {
@@ -17418,61 +17872,155 @@ ${state.playbackRate || 1}`;
         return lrc ? { lrc, tlrc: trans } : null;
       }
 
-      // ==================== 酷狗音乐接口驱动 (Web/Android/Lite 签名 + 云歌单 + 取流 + KRC/LRC 歌词) ====================
-      const _KG_WEB_SALT  = "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt";
-      const _KG_STD_SALT  = "OIlwieks28dk2k092lksi2UIkp";
-      const _KG_LITE_SALT = "LnT6xpN3khm36zse0QzvmgTZ3waWdRSA";
-      const _KG_URL_SALT  = "57ae12eb6890223e355ccfcb74edf70d";
+      // ==================== 酷狗音乐接口驱动 (真实 dfid 注册 + Web/Android/Lite 签名 + 云歌单 + 取流 + KRC/LRC 歌词) ====================
+      const _KG_WEB_SALT      = "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt";
+      const _KG_STD_SALT      = "OIlwieks28dk2k092lksi2UIkp";
+      const _KG_LITE_SALT     = "LnT6xpN3khm36zse0QzvmgTZ3waWdRSA";
+      const _KG_URL_SALT      = "57ae12eb6890223e355ccfcb74edf70d";
+      const _KG_URL_LITE_SALT = "185672dd44712f60bb1736df5a377e82";
+      let _kgDfidRegPromise = null;
 
-      function kgSignWebParams(paramsObj) {
+      function kgSignWebParams(paramsObj, bodyStr = "") {
         const keys = Object.keys(paramsObj).sort();
         const joined = keys.map((k) => `${k}=${paramsObj[k]}`).join("");
-        return lgMd5Hex(_KG_WEB_SALT + joined + _KG_WEB_SALT);
+        return lgMd5Hex(_KG_WEB_SALT + joined + String(bodyStr || "") + _KG_WEB_SALT);
       }
 
       function kgSignAndroidParams(paramsObj, bodyStr = "", useLite = false) {
         const salt = useLite ? _KG_LITE_SALT : _KG_STD_SALT;
         const keys = Object.keys(paramsObj).sort();
-        const joined = keys.map((k) => `${k}=${paramsObj[k]}`).join("");
+        const joined = keys.map((k) => `${k}=${typeof paramsObj[k] === "object" ? JSON.stringify(paramsObj[k]) : paramsObj[k]}`).join("");
         return lgMd5Hex(salt + joined + String(bodyStr || "") + salt);
+      }
+
+      function kgSignRegisterParams(paramsObj) {
+        const valsSorted = Object.keys(paramsObj).map((k) => String(paramsObj[k])).sort().join("");
+        return lgMd5Hex("1014" + valsSorted + "1014");
+      }
+
+      async function ensureKugouDfid(forceRefresh = false) {
+        const acc = MultiAccountVault.accounts.kugou;
+        if (!acc) return "-";
+        if (!acc.guid) {
+          acc.guid = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+            const r = (Math.random() * 16) | 0;
+            return (c === "x" ? r : ((r & 0x3) | 0x8)).toString(16);
+          });
+        }
+        if (!acc.mid || !/^\d{15,}$/.test(String(acc.mid))) {
+          acc.mid = BigInt("0x" + lgMd5Hex(acc.guid)).toString(10);
+        }
+        if (!forceRefresh && acc.dfidRegistered && acc.dfid && acc.dfid !== "-") {
+          return acc.dfid;
+        }
+        if (_kgDfidRegPromise && !forceRefresh) return _kgDfidRegPromise;
+        _kgDfidRegPromise = (async () => {
+          try {
+            const cleanUuid = String(acc.guid || "").replace(/-/g, "");
+            const uidStr = (acc.loggedIn && acc.uid) ? String(acc.uid) : "0";
+            const rawJson = JSON.stringify({
+              mid: String(acc.mid),
+              uuid: cleanUuid,
+              appid: "1014",
+              userid: uidStr
+            });
+            const b64Body = btoa(unescape(encodeURIComponent(rawJson)));
+            const pReg = {
+              mid: String(acc.mid),
+              uuid: cleanUuid,
+              appid: "1014",
+              userid: uidStr,
+              platid: "4",
+              "p.token": "",
+              clientver: "0"
+            };
+            pReg.signature = kgSignRegisterParams(pReg);
+            const resp = await lgHttpProxy({
+              url: `https://userservice.kugou.com/risk/v1/r_register_dev?${new URLSearchParams(pReg).toString()}`,
+              method: "POST",
+              headers: {
+                "Content-Type": "text/plain; charset=UTF-8",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36"
+              },
+              body: b64Body,
+              timeoutMs: 7000
+            });
+            if (resp && resp.body) {
+              const j = JSON.parse(resp.body);
+              const realDfid = j && j.data && j.data.dfid ? String(j.data.dfid).trim() : "";
+              if (realDfid && realDfid !== "-") {
+                acc.dfid = realDfid;
+                acc.dfidRegistered = true;
+                persistMultiAccountVault();
+                return realDfid;
+              }
+            }
+          } catch (_) {}
+          return (acc.dfidRegistered && acc.dfid && acc.dfid !== "-") ? acc.dfid : "-";
+        })().finally(() => { _kgDfidRegPromise = null; });
+        return _kgDfidRegPromise;
       }
 
       function mapRawKugouSongToTrack(item, forceFav = false) {
         if (!item) return null;
-        const hash = String(item.FileHash || item.hash || "").trim();
+        let hash = String(item.FileHash || item.hash || "").trim();
+        let hqHash = String(item.HQFileHash || item["320hash"] || item.hash_320 || "").trim();
+        let sqHash = String(item.SQFileHash || item.sqhash || item.hash_flac || "").trim();
+        if (Array.isArray(item.relate_goods)) {
+          for (const g of item.relate_goods) {
+            if (!g || !g.hash) continue;
+            const lv = Number(g.level || g.quality || 0);
+            const qStr = String(g.quality || "").toLowerCase();
+            if (!hash && (lv === 2 || qStr === "128")) hash = String(g.hash).trim();
+            if (!hqHash && (lv === 4 || qStr === "320")) hqHash = String(g.hash).trim();
+            if (!sqHash && (lv >= 5 || qStr === "flac" || qStr === "sq")) sqHash = String(g.hash).trim();
+          }
+          if (!hash && item.relate_goods[0] && item.relate_goods[0].hash) {
+            hash = String(item.relate_goods[0].hash).trim();
+          }
+        }
         if (!hash) return null;
-        const hqHash = String(item.HQFileHash || item["320hash"] || item.hash_320 || "").trim();
-        const sqHash = String(item.SQFileHash || item.sqhash || item.hash_flac || "").trim();
         const rawName = String(item.SongName || item.songname || item.filename || item.name || "酷狗单曲")
           .replace(/<[^>]+>/g, "")
-          .replace(/\.(mp3|flac|ogg|wav)$/i, "")
+          .replace(/\.(mp3|flac|ogg|wav|m4a)$/i, "")
           .trim();
         let artist = String(item.SingerName || item.singername || "").replace(/<[^>]+>/g, "").trim();
-        let title = rawName;
-        if (!artist && rawName.includes(" - ")) {
-          const parts = rawName.split(" - ");
-          artist = parts[0].trim();
-          title = parts.slice(1).join(" - ").trim();
+        if (!artist && Array.isArray(item.singerinfo) && item.singerinfo.length) {
+          artist = item.singerinfo.map((s) => s && s.name ? String(s.name).trim() : "").filter(Boolean).join(" / ");
         }
-        let img = String(item.Image || item.imgurl || item.cover || "").trim();
+        let title = rawName;
+        if (rawName.includes(" - ")) {
+          const parts = rawName.split(" - ");
+          if (!artist) artist = parts[0].trim();
+          const maybeTitle = parts.slice(1).join(" - ").trim();
+          if (maybeTitle) title = maybeTitle;
+        }
+        let img = String(
+          item.Image || item.imgurl || item.cover ||
+          (item.trans_param && item.trans_param.union_cover) ||
+          (item.albuminfo && item.albuminfo.cover) || ""
+        ).trim();
         if (img) img = img.replace(/\{size\}/g, "400").replace(/^http:/, "https:");
         const durRaw = Number(item.Duration || item.duration || item.timelen || 0);
         const durSec = durRaw > 1000 ? Math.round(durRaw / 1000) : (durRaw || 210);
         const hLower = hash.toLowerCase();
         const kOv = MultiAccountVault.likedOverrides && MultiAccountVault.likedOverrides.kugou ? MultiAccountVault.likedOverrides.kugou[hLower] : null;
         const isFav = kOv ? Boolean(kOv.fav) : Boolean(forceFav || MultiAccountVault.likedSets.kugou.has(hLower));
+        const albumName = String(
+          item.AlbumName || item.album_name || (item.albuminfo && item.albuminfo.name) || "酷狗音乐"
+        ).replace(/<[^>]+>/g, "");
         return {
           id: "kg_" + hLower,
           platform: "kugou",
           kgHash: hLower,
           kgHqHash: hqHash.toLowerCase(),
           kgSqHash: sqHash.toLowerCase(),
-          kgAlbumId: String(item.AlbumID || item.album_id || 0),
-          kgAlbumAudioId: String(item.AlbumAudioId || item.album_audio_id || item.MixSongID || 0),
+          kgAlbumId: String(item.AlbumID || item.album_id || (item.albuminfo && item.albuminfo.id) || 0),
+          kgAlbumAudioId: String(item.AlbumAudioId || item.album_audio_id || item.MixSongID || item.mixsongid || 0),
           kgFileId: Number(item.fileid || item.FileId || 0) || 0,
           title: title || "酷狗单曲",
           artist: artist || "酷狗音乐人",
-          album: String(item.AlbumName || item.album_name || "酷狗音乐").replace(/<[^>]+>/g, ""),
+          album: albumName || "酷狗音乐",
           duration: durSec,
           picUrl: img,
           coverUrl: img,
@@ -17482,75 +18030,121 @@ ${state.playbackRate || 1}`;
         };
       }
 
-      async function kgGatewayPost(path, xRouter, bodyObj, preferLite = true) {
+      async function kgGatewayRequest(method, path, xRouter, extraParams = {}, bodyObj = null, preferLite = false) {
         const acc = MultiAccountVault.accounts.kugou;
-        const bodyStr = JSON.stringify(bodyObj);
+        const dfid = await ensureKugouDfid();
+        const mid = (acc && acc.mid) || "239847293847293847293847293847";
+        const bodyStr = (method === "POST" && bodyObj !== null) ? (typeof bodyObj === "string" ? bodyObj : JSON.stringify(bodyObj)) : "";
+        let lastJson = null;
+
         for (const isLite of (preferLite ? [true, false] : [false, true])) {
           const appid = isLite ? "3116" : "1005";
-          const clientver = isLite ? "10659" : "12029";
+          const clientver = isLite ? "11440" : "20489";
           const tsSec = String(Math.floor(Date.now() / 1000));
-          const params = {
+          const params = Object.assign({
             appid,
             clienttime: tsSec,
             clientver,
-            dfid: acc.dfid || "-",
-            mid: acc.mid || "239847293847293847293847293847",
-            token: acc.token || "",
-            userid: acc.uid || "0",
+            dfid,
+            mid,
             uuid: "-"
-          };
+          }, extraParams || {});
+          if (acc && acc.token && params.token === undefined) params.token = String(acc.token);
+          if (acc && acc.uid && params.userid === undefined) params.userid = String(acc.uid);
           params.signature = kgSignAndroidParams(params, bodyStr, isLite);
           const qs = new URLSearchParams(params).toString();
+          const hdrs = {
+            "dfid": dfid,
+            "clienttime": tsSec,
+            "mid": mid,
+            "kg-rc": "1",
+            "kg-thash": "5d816a0",
+            "kg-rec": "1",
+            "kg-rf": "B9EDA08A64250DEFFBCADDEE00F8F25F",
+            "User-Agent": "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi"
+          };
+          if (xRouter) hdrs["x-router"] = xRouter;
+          if (method === "POST") hdrs["Content-Type"] = "application/json; charset=UTF-8";
+
           const resp = await lgHttpProxy({
             url: `https://gateway.kugou.com${path}?${qs}`,
-            method: "POST",
-            headers: {
-              "x-router": xRouter,
-              "Content-Type": "application/json; charset=UTF-8",
-              "kg-rc": "1",
-              "User-Agent": `Android15-1070-${clientver}-201-0-NetMusic-wifi`
-            },
-            body: bodyStr
+            method,
+            headers: hdrs,
+            body: method === "POST" ? bodyStr : ""
           });
           if (resp && resp.body) {
             try {
               const j = JSON.parse(resp.body);
-              if (Number(j.error_code || j.errcode || 0) !== 20006) return j;
+              lastJson = j;
+              const ec = Number(j.error_code || j.errcode || 0);
+              const st = j.status !== undefined ? Number(j.status) : 1;
+              if (st !== 0 && ec === 0) return j;
             } catch (_) {}
           }
         }
-        return null;
+        return lastJson;
+      }
+
+      async function kgGatewayPost(path, xRouter, bodyObj, preferLite = false, extraParams = {}) {
+        return kgGatewayRequest("POST", path, xRouter, extraParams, bodyObj, preferLite);
+      }
+
+      async function kgGatewayGet(path, xRouter, extraParams = {}, preferLite = false) {
+        return kgGatewayRequest("GET", path, xRouter, extraParams, null, preferLite);
       }
 
       async function syncKugouAccountPlaylists(silent = false) {
         const acc = MultiAccountVault.accounts.kugou;
         if (!acc || !acc.uid || !acc.token) return;
-        // v7/get_all_list uses Lite lyrics salt (3116) per verified protocol!
+        const uidNum = Number(acc.uid) || acc.uid;
         const res = await kgGatewayPost("/v7/get_all_list", "cloudlist.service.kugou.com", {
-          userid: String(acc.uid),
+          userid: uidNum,
           token: String(acc.token),
-          total_ver: 0,
+          total_ver: 979,
           type: 2,
           page: 1,
           pagesize: 100
-        }, true);
+        }, false, {
+          plat: "1",
+          userid: String(acc.uid),
+          token: String(acc.token)
+        });
 
-        const rawInfo = (res && res.data && Array.isArray(res.data.info)) ? res.data.info : [];
+        const errCode = Number((res && (res.error_code || res.errcode)) || 0);
+        const rawInfo = (res && res.data && Array.isArray(res.data.info)) ? res.data.info : null;
+        if (!rawInfo) {
+          if (!silent) {
+            if (errCode === 20010 || errCode === 20017 || errCode === 20018) {
+              showToast("酷狗旧票据已失效或不兼容，请退出酷狗后重新扫码登录");
+            } else {
+              showToast(`酷狗歌单同步失败${errCode ? " (" + errCode + ")" : ""}，请稍后重试`);
+            }
+          }
+          return;
+        }
+
         const pls = [];
-        let likedListObj = null;
+        let explicitLikedObj = null;
+        let fallbackDefObj = null;
 
         rawInfo.forEach((pl) => {
           if (!pl) return;
+          if (Number(pl.is_del) === 1 || Number(pl.is_drop) === 1) return;
           const name = String(pl.name || "").trim();
           const lid = pl.listid;
           const gcid = String(pl.global_collection_id || "");
           const cnt = Number(pl.count || 0);
           const cov = pl.pic ? String(pl.pic).replace(/\{size\}/g, "400").replace(/^http:/, "https:") : "";
-          if (name === "我喜欢" || Number(pl.is_def) === 1 || (!likedListObj && Number(lid) === 1)) {
-            likedListObj = { listid: lid, globalCollectionId: gcid, count: cnt, coverUrl: cov };
+          const obj = { listid: lid, globalCollectionId: gcid, count: cnt, coverUrl: cov };
+
+          if (name === "我喜欢" || Number(pl.is_def) === 2) {
+            explicitLikedObj = obj;
             return;
           }
-          if (name === "默认收藏" && cnt === 0) return;
+          if (Number(pl.is_def) === 1 || name === "默认收藏") {
+            if (!fallbackDefObj) fallbackDefObj = obj;
+            if (cnt === 0) return;
+          }
           pls.push({
             id: "kgpl_" + (lid || gcid),
             kgListId: String(lid || ""),
@@ -17561,14 +18155,20 @@ ${state.playbackRate || 1}`;
             trackCount: cnt,
             coverUrl: cov,
             creator: String(pl.list_create_username || acc.nickname || "酷狗音乐"),
-            subscribed: Boolean(pl.source === 2 || (pl.list_create_userid && String(pl.list_create_userid) !== String(acc.uid)))
+            subscribed: Boolean(Number(pl.source) === 2 || (pl.list_create_userid && String(pl.list_create_userid) !== String(acc.uid)))
           });
         });
 
-        acc.playlists = pls;
+        const likedListObj = explicitLikedObj || fallbackDefObj;
+        // If fallbackDefObj was used as likedListObj, don't duplicate it in pls
+        const finalPls = likedListObj
+          ? pls.filter((p) => String(p.kgListId) !== String(likedListObj.listid))
+          : pls;
+
+        acc.playlists = finalPls;
         acc.likedMeta = {
           id: likedListObj ? ("kgpl_" + likedListObj.listid) : "kg_liked_def",
-          kgListId: likedListObj ? String(likedListObj.listid) : "1",
+          kgListId: likedListObj ? String(likedListObj.listid) : "2",
           kgGlobalId: likedListObj ? likedListObj.globalCollectionId : "",
           name: "我喜欢的音乐",
           count: likedListObj ? likedListObj.count : 0,
@@ -17579,6 +18179,7 @@ ${state.playbackRate || 1}`;
           const rawLTracks = await fetchKugouPlaylistTracks(likedListObj.listid, likedListObj.globalCollectionId, false, true);
           const mergedKgLiked = applyPlatformLikeOverrides("kugou", (rawLTracks && rawLTracks.length > 0) ? rawLTracks : (acc.likedTracks || []));
           acc.likedTracks = mergedKgLiked;
+          MultiAccountVault.likedSets.kugou = new Set(mergedKgLiked.map((t) => String(t && t.kgHash || "").toLowerCase()).filter(Boolean));
           acc.likedMeta.count = Math.max(mergedKgLiked.length, rawLTracks && rawLTracks.length ? (acc.likedMeta.count || 0) : mergedKgLiked.length);
           if (!acc.likedMeta.coverUrl && mergedKgLiked[0] && mergedKgLiked[0].picUrl) acc.likedMeta.coverUrl = mergedKgLiked[0].picUrl;
         } else if (Array.isArray(acc.likedTracks) && acc.likedTracks.length) {
@@ -17586,7 +18187,7 @@ ${state.playbackRate || 1}`;
         }
 
         acc.loggedIn = true;
-        acc.hours = Math.max(10, pls.length * 14 + (acc.likedMeta.count || 0));
+        acc.hours = Math.max(10, finalPls.length * 14 + (acc.likedMeta.count || 0));
         persistMultiAccountVault();
         if (MultiAccountVault.activePlatform === "kugou") {
           applyActivePlatformProfileUI();
@@ -17594,7 +18195,7 @@ ${state.playbackRate || 1}`;
           syncPlatformSwitcherBadgesUI();
           syncDrawerAccountHeaderUI();
         }
-        if (!silent) showToast(`已同步酷狗音乐「${acc.nickname || acc.uid}」· ${pls.length} 个歌单`);
+        if (!silent) showToast(`已同步酷狗音乐「${acc.nickname || acc.uid}」· ${finalPls.length} 个歌单 · ${acc.likedMeta.count || 0} 首喜欢`);
       }
 
       async function fetchKugouPlaylistTracks(listIdOrSpecialId, globalId = "", isPublicSpecial = false, isLiked = false) {
@@ -17615,31 +18216,55 @@ ${state.playbackRate || 1}`;
 
         const acc = MultiAccountVault.accounts.kugou;
         if (!acc || !acc.uid || !acc.token) return [];
-        const cleanLid = Number(String(listIdOrSpecialId).replace(/^kgpl_/, "")) || 1;
-        // Modern /v4/get_list_all_file endpoint preserves full track info
-        const res = await kgGatewayPost("/v4/get_list_all_file", "cloudlist.service.kugou.com", {
-          userid: String(acc.uid),
-          token: String(acc.token),
+        const cleanLid = Number(String(listIdOrSpecialId).replace(/^kgpl_/, "")) || 2;
+
+        // 1. Modern App cloudlist endpoint: POST /v4/get_list_all_file_v3
+        const resV3 = await kgGatewayPost("/v4/get_list_all_file_v3", "cloudlist.service.kugou.com", {
           listid: cleanLid,
+          userid: String(acc.uid),
+          type: 0,
           page: 1,
-          pagesize: 200
-        }, true);
-        let list = (res && res.data && Array.isArray(res.data.info)) ? res.data.info : [];
+          pagesize: 300,
+          area_code: 1,
+          allplatform: 1,
+          show_cover: 1,
+          token: String(acc.token)
+        }, false);
+        let list = (resV3 && resV3.data && Array.isArray(resV3.data.info)) ? resV3.data.info : [];
+
+        // 2. Official GET /pubsongs/v2/get_other_list_file_nofilt via global_collection_id
         if (!list.length && globalId) {
-          const res2 = await kgGatewayPost("/pubsongs/v2/get_other_list_file_nofilt", "pubsongs.kugou.com", {
-            global_collection_id: globalId,
-            page: 1,
-            pagesize: 200,
-            type: 0,
-            is_filter: 0
+          const resPub = await kgGatewayGet("/pubsongs/v2/get_other_list_file_nofilt", "", {
+            area_code: "1",
+            begin_idx: "0",
+            plat: "1",
+            type: "1",
+            mode: "1",
+            personal_switch: "1",
+            extend_fields: "abtags,hot_cmt,popularization",
+            pagesize: "200",
+            global_collection_id: String(globalId)
           }, false);
-          list = (res2 && res2.data && Array.isArray(res2.data.songs)) ? res2.data.songs : [];
+          list = (resPub && resPub.data && Array.isArray(resPub.data.songs)) ? resPub.data.songs : [];
+        }
+
+        // 3. Legacy fallback: POST /v4/get_list_all_file
+        if (!list.length) {
+          const resLegacy = await kgGatewayPost("/v4/get_list_all_file", "cloudlist.service.kugou.com", {
+            userid: String(acc.uid),
+            token: String(acc.token),
+            listid: cleanLid,
+            page: 1,
+            pagesize: 200
+          }, false);
+          list = (resLegacy && resLegacy.data && Array.isArray(resLegacy.data.info)) ? resLegacy.data.info : [];
         }
         return list.map((s) => mapRawKugouSongToTrack(s, isLiked)).filter(Boolean);
       }
 
       async function searchKugouMusicCloud(keyword) {
         const acc = MultiAccountVault.accounts.kugou;
+        const dfid = await ensureKugouDfid();
         const tsMs = String(Date.now());
         const params = {
           appid: "1014",
@@ -17647,7 +18272,7 @@ ${state.playbackRate || 1}`;
           callback: "",
           clienttime: tsMs,
           clientver: "1000",
-          dfid: acc.dfid || "-",
+          dfid: dfid || "-",
           filter: "10",
           inputtype: "0",
           iscorrection: "1",
@@ -17718,56 +18343,95 @@ ${state.playbackRate || 1}`;
       async function resolveKugouTrackStreamUrl(track) {
         if (!track || !track.kgHash) return "";
         const acc = MultiAccountVault.accounts.kugou;
-        const userid = (acc && acc.loggedIn && acc.uid) ? String(acc.uid) : "0";
-        const token = (acc && acc.loggedIn && acc.token) ? String(acc.token) : "";
+        const loggedUid = (acc && acc.loggedIn && acc.uid) ? String(acc.uid) : "0";
+        const loggedToken = (acc && acc.loggedIn && acc.token) ? String(acc.token) : "";
+        let dfid = await ensureKugouDfid();
         const mid = (acc && acc.mid) || "239847293847293847293847293847";
-        const dfid = (acc && acc.dfid) || "-";
         const effBr = typeof getEffectiveStreamBitrate === "function" ? getEffectiveStreamBitrate() : state.ncmBitrate;
 
         const qChain = [];
-        if (effBr >= 999000 && track.kgSqHash && token) qChain.push(["flac", track.kgSqHash]);
+        if (effBr >= 999000 && track.kgSqHash && loggedToken) qChain.push(["flac", track.kgSqHash]);
         if (effBr >= 320000 && track.kgHqHash) qChain.push(["320", track.kgHqHash]);
         qChain.push(["128", track.kgHash]);
 
-        for (const [qual, hVal] of qChain) {
-          for (const [appid, cver, isLite] of [["1005", "12029", false], ["3116", "11083", true]]) {
-            const tsSec = String(Math.floor(Date.now() / 1000));
-            const urlKey = lgMd5Hex(hVal + _KG_URL_SALT + appid + mid + userid);
-            const p = {
-              album_audio_id: String(track.kgAlbumAudioId || "0"),
-              album_id: String(track.kgAlbumId || "0"),
-              appid,
-              area_code: "1",
-              authType: "1",
-              clienttime: tsSec,
-              clientver: cver,
-              cmd: "26",
-              dfid,
-              hash: hVal,
-              key: urlKey,
-              mid,
-              pid: "2",
-              pidversion: "3001",
-              quality: qual,
-              token,
-              userid,
-              uuid: "-",
-              version: cver
-            };
-            p.signature = kgSignAndroidParams(p, "", isLite);
-            const resp = await lgHttpProxy({
-              url: `https://gateway.kugou.com/v5/url?${new URLSearchParams(p).toString()}`,
-              headers: {
-                "x-router": "trackercdn.kugou.com",
-                "User-Agent": `Android15-1070-${cver}-201-0-NetMusic-wifi`
+        const tryV5Url = async (qual, hVal, appid, isLite, useUid, useToken, curDfid) => {
+          const tsSec = String(Math.floor(Date.now() / 1000));
+          const keySalt = isLite ? _KG_URL_LITE_SALT : _KG_URL_SALT;
+          const urlKey = lgMd5Hex(hVal + keySalt + appid + mid + useUid);
+          const p = {
+            album_audio_id: String(track.kgAlbumAudioId || "0"),
+            album_id: String(track.kgAlbumId || "0"),
+            appid,
+            area_code: "1",
+            behavior: "play",
+            cdnBackup: "1",
+            clienttime: tsSec,
+            clientver: "11430",
+            cmd: "26",
+            dfid: curDfid,
+            hash: hVal,
+            IsFreePart: "0",
+            key: urlKey,
+            mid,
+            module: "",
+            page_id: isLite ? "967177915" : "151369488",
+            pid: isLite ? "411" : "2",
+            pidversion: "3001",
+            ppage_id: isLite ? "356753938,823673182,967485191" : "463467626,350369493,788954147",
+            quality: qual,
+            ssa_flag: "is_fromtrack",
+            uuid: "-",
+            version: "11430"
+          };
+          if (useToken && useUid !== "0") {
+            p.token = useToken;
+            p.userid = useUid;
+          }
+          p.signature = kgSignAndroidParams(p, "", isLite);
+          const resp = await lgHttpProxy({
+            url: `https://gateway.kugou.com/v5/url?${new URLSearchParams(p).toString()}`,
+            headers: {
+              "x-router": "trackercdn.kugou.com",
+              "dfid": curDfid,
+              "clienttime": tsSec,
+              "mid": mid,
+              "kg-rc": "1",
+              "kg-thash": "5d816a0",
+              "kg-rec": "1",
+              "kg-rf": "B9EDA08A64250DEFFBCADDEE00F8F25F",
+              "User-Agent": "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi"
+            }
+          });
+          if (resp && resp.body) {
+            try {
+              const j = JSON.parse(resp.body);
+              const urls = Array.isArray(j.url) ? j.url : (j.url ? [j.url] : []);
+              const backup = Array.isArray(j.backupUrl) ? j.backupUrl : [];
+              const hit = urls[0] || backup[0] || "";
+              if (hit) return { url: String(hit).replace(/^http:/, "https:"), errcode: 0 };
+              return { url: "", errcode: Number(j.errcode || j.error_code || 0) };
+            } catch (_) {}
+          }
+          return { url: "", errcode: -1 };
+        };
+
+        // Pass 1: Authenticated (if logged in) -> Pass 2: Anonymous free fallback (works even if old token expired/mismatched!)
+        const authModes = (loggedToken && loggedUid !== "0")
+          ? [[loggedUid, loggedToken], ["0", ""]]
+          : [["0", ""]];
+        let refreshedDfidOnce = false;
+
+        for (const [uId, uTok] of authModes) {
+          for (const [qual, hVal] of qChain) {
+            if (qual === "flac" && !uTok) continue;
+            for (const [appid, isLite] of [["1005", false], ["3116", true]]) {
+              let r = await tryV5Url(qual, hVal, appid, isLite, uId, uTok, dfid);
+              if (!r.url && r.errcode === 20028 && !refreshedDfidOnce) {
+                refreshedDfidOnce = true;
+                dfid = await ensureKugouDfid(true);
+                r = await tryV5Url(qual, hVal, appid, isLite, uId, uTok, dfid);
               }
-            });
-            if (resp && resp.body) {
-              try {
-                const j = JSON.parse(resp.body);
-                const urls = Array.isArray(j.url) ? j.url : (j.url ? [j.url] : []);
-                if (urls[0]) return String(urls[0]).replace(/^http:/, "https:");
-              } catch (_) {}
+              if (r.url) return r.url;
             }
           }
         }
@@ -18469,26 +19133,17 @@ ${state.playbackRate || 1}`;
                 stopInlineQrTimers();
                 _hideInlineQrMask();
                 const exRes = await qqMusicuPost({
-                  comm: { ct: 24, cv: 4747474, platform: "yqq.json", tmeLoginType: "1", format: "json" },
+                  comm: _buildQqAndroidComm(null, false, { tmeLoginType: "1" }),
                   req_0: {
                     module: "music.login.LoginServer",
                     method: "Login",
                     param: { code: codeM[1], strAppid: "wx48db31d50e334801" }
                   }
-                }, false);
+                }, false, { android: true });
                 const d = exRes && exRes.req_0 && exRes.req_0.data;
-                const musicid = String((d && (d.str_musicid || d.musicid)) || "");
-                const musickey = String((d && (d.musickey || d.qm_keyst)) || "");
-                if (musicid && musickey) {
+                const qAcc = MultiAccountVault.accounts.qq;
+                if (_applyQqLoginCredential(qAcc, d, "QQ音乐微信用户", "", 1)) {
                   _forceShowReloginQrPlat = "";
-                  const qAcc = MultiAccountVault.accounts.qq;
-                  qAcc.uid = musicid;
-                  qAcc.musickey = musickey;
-                  qAcc.loginType = 1;
-                  qAcc.nickname = String(d.nick || "QQ音乐微信用户");
-                  qAcc.avatarUrl = d.headpic ? String(d.headpic).replace(/^http:/, "https:") : "";
-                  qAcc.loggedIn = true;
-                  qAcc.cookie = _buildQqCookieHeader(qAcc);
                   persistMultiAccountVault();
                   switchActiveMusicPlatform("qq", true);
                   if (typeof closeProfileToolsDrawer === "function") closeProfileToolsDrawer({ skipGrace: true });
@@ -18607,7 +19262,7 @@ ${state.playbackRate || 1}`;
                 openapi: "1010_1030",
                 g_tk: String(gtk),
                 auth_time: String(Date.now()),
-                ui: "3F8E7A12-9B10-4E21-8C11-92A1B4C5D6E7"
+                ui: _qqRandomUuid()
               }).toString();
               const authResp = await lgHttpProxy({
                 url: "https://graph.qq.com/oauth2.0/authorize",
@@ -18622,7 +19277,7 @@ ${state.playbackRate || 1}`;
                 followRedirects: false
               });
               const loc = (authResp && authResp.location) || "";
-              const codeM = loc.match(/[?&]code=([A-Za-z0-9_-]+)/);
+              const codeM = loc.match(/[?&]code=([^&#\s]+)/);
               const oauthCode = codeM ? codeM[1] : "";
               if (!oauthCode) {
                 if (!isGrace) _showInlineQrMask("OAuth 换票未完成", "点击二维码重试或改用微信扫码", false);
@@ -18630,28 +19285,30 @@ ${state.playbackRate || 1}`;
                 return true;
               }
 
-              // Step 5: QQConnectLogin.LoginServer.QQLogin -> musicid + musickey
-              const loginRes = await qqMusicuPost({
-                comm: { g_tk: 5381, platform: "yqq", ct: 24, cv: 0, tmeLoginType: "2" },
+              // Step 5: QQConnectLogin.LoginServer.QQLogin -> 完整凭据 (musicid/musickey/encryptUin/refresh_key)
+              let loginRes = await qqMusicuPost({
+                comm: _buildQqAndroidComm(null, false, { tmeLoginType: "2" }),
                 req_0: {
                   module: "QQConnectLogin.LoginServer",
                   method: "QQLogin",
                   param: { code: oauthCode }
                 }
-              }, false);
+              }, false, { android: true });
+              if (!loginRes || !loginRes.req_0 || Number(loginRes.req_0.code) !== 0) {
+                loginRes = await qqMusicuPost({
+                  comm: { g_tk: 5381, platform: "yqq", ct: 24, cv: 0, tmeLoginType: "2" },
+                  req_0: {
+                    module: "QQConnectLogin.LoginServer",
+                    method: "QQLogin",
+                    param: { code: oauthCode }
+                  }
+                }, false);
+              }
               const ld = loginRes && loginRes.req_0 && loginRes.req_0.data;
-              const musicid = String((ld && (ld.str_musicid || ld.musicid)) || extractCookieVal(ckJar, "uin").replace(/^o0*/, ""));
-              const musickey = String((ld && (ld.musickey || ld.qm_keyst)) || "");
-              if (musicid && musickey) {
+              const qAcc = MultiAccountVault.accounts.qq;
+              const fallbackUin = extractCookieVal(ckJar, "uin").replace(/^o0*/, "");
+              if (_applyQqLoginCredential(qAcc, ld, scannedNick || "QQ音乐用户", fallbackUin, 2)) {
                 _forceShowReloginQrPlat = "";
-                const qAcc = MultiAccountVault.accounts.qq;
-                qAcc.uid = musicid;
-                qAcc.musickey = musickey;
-                qAcc.loginType = 2;
-                qAcc.nickname = String((ld && ld.nick) || scannedNick || "QQ音乐用户");
-                qAcc.avatarUrl = (ld && ld.headpic) ? String(ld.headpic).replace(/^http:/, "https:") : "";
-                qAcc.loggedIn = true;
-                qAcc.cookie = _buildQqCookieHeader(qAcc);
                 persistMultiAccountVault();
                 switchActiveMusicPlatform("qq", true);
                 if (typeof closeProfileToolsDrawer === "function") closeProfileToolsDrawer({ skipGrace: true });
@@ -18791,6 +19448,7 @@ ${state.playbackRate || 1}`;
                       _forceShowReloginQrPlat = "";
                       kgAcc.uid = String(od.userid);
                       kgAcc.token = String(od.token);
+                      kgAcc.tokenAppId = "1005";
                       kgAcc.nickname = String(od.nickname || m[6] || "酷狗用户");
                       kgAcc.avatarUrl = od.pic ? String(od.pic).replace(/^http:/, "https:") : "";
                       kgAcc.loggedIn = true;
@@ -18837,17 +19495,19 @@ ${state.playbackRate || 1}`;
             return;
           }
 
-          // Official Kugou Web QR (v2/qrcode returns direct base64 PNG!)
+          // Official Kugou QR (bind real dfid + appid=1005 in qrcode_txt & poll so token works with gateway playlists & audio!)
           if (titleHint) titleHint.textContent = "请使用酷狗音乐 App 扫码登录";
+          const kgRealDfid = await ensureKugouDfid();
+          if (InlineQrState.seq !== mySeq) return;
           const tsMs = String(Date.now());
           const qParams = {
             appid: "1001",
             clienttime: tsMs,
             clientver: "8131",
-            dfid: kgAcc.dfid || "-",
+            dfid: kgRealDfid || "-",
             mid: kgAcc.mid || tsMs,
             plat: "4",
-            qrcode_txt: "https://h5.kugou.com/apps/loginQRCode/html/index.html?appid=1001&",
+            qrcode_txt: "https://h5.kugou.com/apps/loginQRCode/html/index.html?appid=1005&",
             srcappid: "2919",
             type: "1",
             uuid: (kgAcc.guid || tsMs).replace(/-/g, "")
@@ -18874,7 +19534,7 @@ ${state.playbackRate || 1}`;
           }
           const imgSrc = qrB64
             ? (qrB64.startsWith("data:") ? qrB64 : `data:image/png;base64,${qrB64}`)
-            : lgGenerateQrSvgDataUrl(`https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=${encodeURIComponent(qrKey)}`);
+            : lgGenerateQrSvgDataUrl(`https://h5.kugou.com/apps/loginQRCode/html/index.html?appid=1005&qrcode=${encodeURIComponent(qrKey)}`);
           if (qrLoad) qrLoad.style.display = "none";
           if (qrImg) { qrImg.src = imgSrc; qrImg.style.display = "block"; }
           _startQrCountdownClock(mySeq, 300);
@@ -18894,10 +19554,10 @@ ${state.playbackRate || 1}`;
             }
             const pTs = String(Date.now());
             const pObj = {
-              appid: "1001",
+              appid: "1005",
               clienttime: pTs,
               clientver: "8131",
-              dfid: kgAcc.dfid || "-",
+              dfid: kgRealDfid || kgAcc.dfid || "-",
               mid: kgAcc.mid || pTs,
               plat: "4",
               qrcode: qrKey,
@@ -18932,6 +19592,7 @@ ${state.playbackRate || 1}`;
               _hideInlineQrMask();
               kgAcc.uid = String(pd.userid);
               kgAcc.token = String(pd.token);
+              kgAcc.tokenAppId = "1005";
               kgAcc.nickname = String(pd.nickname || ("酷狗用户" + pd.userid));
               kgAcc.avatarUrl = pd.pic ? String(pd.pic).replace(/^http:/, "https:") : "";
               kgAcc.vipLabel = Number(pd.vip_type) > 0 ? "酷狗 · 豪华VIP" : "酷狗 · 已登录";
@@ -19806,26 +20467,23 @@ ${state.playbackRate || 1}`;
           }
           let ok = false;
           if (songId > 0) {
+            const likedTid = Number((qAcc.likedMeta && qAcc.likedMeta.qqDissId) || 0) || 0;
+            const writeType = _qqWriteSongType(track.qqSongType);
             const writeRes = await qqMusicuPost({
-              comm: {
-                ct: 24,
-                cv: 4747474,
-                platform: "yqq.json",
-                uin,
-                authst: String(qAcc.musickey),
-                g_tk: gtk,
-                g_tk_new_20200303: gtk,
-                format: "json"
-              },
+              comm: _buildQqAndroidComm(qAcc, true),
               req_0: {
-                module: "music.musicasset.PlaylistFavWrite",
+                module: "music.musicasset.PlaylistDetailWrite",
                 method: nextFav ? "AddSonglist" : "DelSonglist",
-                param: nextFav
-                  ? { uin, dirid: 201, v_songInfo: [{ songId, songType: 0 }] }
-                  : { uin, dirid: 201, v_songId: [songId], v_songType: [0] }
+                param: {
+                  dirId: 201,
+                  tid: likedTid,
+                  bFmtUtf8: true,
+                  v_songInfo: [{ songId, songType: writeType }]
+                }
               }
-            }, true);
-            if (writeRes && writeRes.req_0 && Number(writeRes.req_0.code) === 0) {
+            }, true, { android: true });
+            const r0 = writeRes && writeRes.req_0;
+            if (r0 && Number(r0.code) === 0 && Number((r0.data && r0.data.retCode) || 0) === 0) {
               ok = true;
             }
           }
@@ -19870,23 +20528,41 @@ ${state.playbackRate || 1}`;
           return false;
         }
         try {
-          const listid = Number((kAcc.likedMeta && kAcc.likedMeta.kgListId) || 1) || 1;
+          const listid = Number((kAcc.likedMeta && kAcc.likedMeta.kgListId) || 2) || 2;
           const hKey = String(track.kgHash || "").toLowerCase();
           if (nextFav) {
             const songLabel = `${track.artist || ""} - ${track.title || ""}`.replace(/^\s*-\s*/, "").trim() || track.title || "酷狗单曲";
-            const addRes = await kgGatewayPost("/v4/add_song", "cloudlist.service.kugou.com", {
-              userid: String(kAcc.uid),
+            const tsSec = Math.floor(Date.now() / 1000);
+            const itemObj = {
+              number: 1,
+              name: songLabel,
+              hash: hKey,
+              size: 0,
+              sort: 0,
+              bitrate: 0,
+              album_id: Number(track.kgAlbumId || 0) || 0,
+              mixsongid: Number(track.kgAlbumAudioId || 0) || 0,
+              timelen: Math.max(1000, Math.round((Number(track.duration) || 210) * 1000))
+            };
+            let addRes = await kgGatewayPost("/cloudlist.service/v6/add_song", "", {
+              userid: Number(kAcc.uid) || kAcc.uid,
               token: String(kAcc.token),
               listid,
+              list_ver: 0,
               type: 0,
-              data: [{
-                name: songLabel,
-                hash: hKey,
-                album_id: Number(track.kgAlbumId || 0) || 0,
-                mixsongid: Number(track.kgAlbumAudioId || 0) || 0,
-                timelen: Math.max(1000, Math.round((Number(track.duration) || 210) * 1000))
-              }]
-            }, true);
+              slow_upload: 1,
+              scene: "false;null",
+              data: [itemObj]
+            }, false, { last_time: String(tsSec), last_area: "gztx", userid: String(kAcc.uid), token: String(kAcc.token) });
+            if (!addRes || Number(addRes.status || 0) !== 1) {
+              addRes = await kgGatewayPost("/v4/add_song", "cloudlist.service.kugou.com", {
+                userid: String(kAcc.uid),
+                token: String(kAcc.token),
+                listid,
+                type: 0,
+                data: [itemObj]
+              }, false);
+            }
             if (addRes && Number(addRes.status || 0) === 1) {
               const infoArr = (addRes.data && Array.isArray(addRes.data.info)) ? addRes.data.info : (Array.isArray(addRes.data) ? addRes.data : []);
               if (infoArr[0] && infoArr[0].fileid) {
@@ -19898,13 +20574,17 @@ ${state.playbackRate || 1}`;
           } else {
             let fileId = Number(track.kgFileId || 0) || 0;
             if (!fileId && hKey) {
-              const listRes = await kgGatewayPost("/v4/get_list_all_file", "cloudlist.service.kugou.com", {
-                userid: String(kAcc.uid),
-                token: String(kAcc.token),
+              const listRes = await kgGatewayPost("/v4/get_list_all_file_v3", "cloudlist.service.kugou.com", {
                 listid,
+                userid: String(kAcc.uid),
+                type: 0,
                 page: 1,
-                pagesize: 200
-              }, true);
+                pagesize: 300,
+                area_code: 1,
+                allplatform: 1,
+                show_cover: 1,
+                token: String(kAcc.token)
+              }, false);
               const items = (listRes && listRes.data && Array.isArray(listRes.data.info)) ? listRes.data.info : [];
               const hit = items.find((it) => it && String(it.hash || it.FileHash || "").toLowerCase() === hKey);
               if (hit && (hit.fileid || hit.FileId)) {
@@ -19913,13 +20593,23 @@ ${state.playbackRate || 1}`;
               }
             }
             if (fileId > 0) {
-              const delRes = await kgGatewayPost("/v4/delete_song", "cloudlist.service.kugou.com", {
-                userid: String(kAcc.uid),
+              let delRes = await kgGatewayPost("/v4/delete_songs", "cloudlist.service.kugou.com", {
+                userid: Number(kAcc.uid) || kAcc.uid,
                 token: String(kAcc.token),
                 listid,
+                list_ver: 0,
                 type: 0,
                 data: [{ fileid: fileId }]
-              }, true);
+              }, false);
+              if (!delRes || Number(delRes.status || 0) !== 1) {
+                delRes = await kgGatewayPost("/v4/delete_song", "cloudlist.service.kugou.com", {
+                  userid: String(kAcc.uid),
+                  token: String(kAcc.token),
+                  listid,
+                  type: 0,
+                  data: [{ fileid: fileId }]
+                }, false);
+              }
               if (delRes && Number(delRes.status || 0) === 1) {
                 showToast("已从酷狗音乐「我喜欢的音乐」移除");
                 return true;
@@ -21063,7 +21753,13 @@ ${state.playbackRate || 1}`;
           qAcc.uid = uin;
           qAcc.musickey = key;
           qAcc.loginType = key.startsWith("W_X") ? 1 : 2;
-          qAcc.cookie = val;
+          const eu = extractCookieVal(val, "euin");
+          if (eu) qAcc.encryptUin = eu;
+          const oi = extractCookieVal(val, "wxopenid") || extractCookieVal(val, "psrf_qqopenid");
+          if (oi) qAcc.openid = oi;
+          const rt = extractCookieVal(val, "wxrefresh_token") || extractCookieVal(val, "psrf_qqrefresh_token");
+          if (rt) qAcc.refreshToken = rt;
+          qAcc.cookie = _buildQqCookieHeader({ ...qAcc, cookie: val });
           qAcc.nickname = qAcc.nickname || ("QQ音乐 " + uin);
           qAcc.loggedIn = true;
           _forceShowReloginQrPlat = "";

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>false</UseWPF>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>LGMP</AssemblyName>
+    <RootNamespace>LGMP.Desktop</RootNamespace>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+    <Version>1.1.0</Version>
+    <Product>LGMP Desktop</Product>
+    <Description>LGMP 轻量极简音乐播放器 Windows 桌面端</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\web\liquid_glass_music_player.html" LogicalName="LGMP.liquid_glass_music_player.html" />
+    <EmbeddedResource Include="Assets\app.ico" LogicalName="LGMP.app.ico" />
+    <EmbeddedResource Include="Assets\desktop_bridge.js" LogicalName="LGMP.desktop_bridge.js" />
+    <EmbeddedResource Include="Assets\desktop_polish.css" LogicalName="LGMP.desktop_polish.css" />
+  </ItemGroup>
+
+</Project>

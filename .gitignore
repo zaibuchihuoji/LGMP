@@ -12,3 +12,9 @@ __pycache__/
 *.pyc
 .DS_Store
 node_modules/
+
+# Windows desktop build outputs
+desktop-win/bin/
+desktop-win/obj/
+desktop-win/dist/
+*.user
