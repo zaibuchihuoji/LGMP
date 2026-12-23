@@ -709,10 +709,7 @@
     const/4 v0, 0x1
     sget-object v1, Lcom/liquidglass/music/ConcurrentAudioPlayer;->player:Landroid/media/MediaPlayer;
     if-ne p1, v1, :ret_true
-    const/4 v1, 0x0
-    sput-boolean v1, Lcom/liquidglass/music/ConcurrentAudioPlayer;->isPrepared:Z
-    sput-boolean v1, Lcom/liquidglass/music/ConcurrentAudioPlayer;->wantPlay:Z
-    invoke-static {}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->cancelTickOnMain()V
+    invoke-static {}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->releasePlayerOnMain()V
     const-string v1, "error"
     invoke-static {v1, p2, p3}, Lcom/liquidglass/music/ConcurrentAudioPlayer;->emitEvent(Ljava/lang/String;II)V
     :ret_true
