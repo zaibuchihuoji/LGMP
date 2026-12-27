@@ -1,5 +1,6 @@
 ﻿param(
-    [switch]$NoLaunch
+    [switch]$NoLaunch,
+    [switch]$SkipBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,9 +10,12 @@ $distDir   = Join-Path $scriptDir "dist"
 $installDir = Join-Path $env:LOCALAPPDATA "LGMP"
 $exeTarget  = Join-Path $installDir "LGMP.exe"
 
-if (-not (Test-Path (Join-Path $distDir "LGMP.exe"))) {
-    Write-Host "未找到构建产物，正在执行 dotnet publish..."
+if (-not $SkipBuild -or -not (Test-Path (Join-Path $distDir "LGMP.exe"))) {
+    Write-Host "正在构建最新发布包 (dotnet publish -c Release)..."
     dotnet publish (Join-Path $scriptDir "LGMP.csproj") -c Release -o $distDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish 构建失败 (exit code $LASTEXITCODE)"
+    }
 }
 
 # 关闭正在运行的 LGMP 进程以免文件占用
@@ -69,7 +73,7 @@ $sizeKB = [int][Math]::Ceiling(((Get-ChildItem $distDir -Recurse -File | Measure
 $regPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LGMP"
 New-Item -Path $regPath -Force | Out-Null
 New-ItemProperty -Path $regPath -Name "DisplayName"          -Value "LGMP 液态玻璃音乐播放器" -PropertyType String -Force | Out-Null
-New-ItemProperty -Path $regPath -Name "DisplayVersion"       -Value "1.2.0" -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $regPath -Name "DisplayVersion"       -Value "2.0.0" -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $regPath -Name "Publisher"            -Value "LGMP" -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $regPath -Name "InstallLocation"      -Value $installDir -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $regPath -Name "DisplayIcon"          -Value "$exeTarget,0" -PropertyType String -Force | Out-Null

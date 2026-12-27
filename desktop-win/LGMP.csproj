@@ -16,7 +16,8 @@
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
-    <Version>1.1.0</Version>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+    <Version>2.0.0</Version>
     <Product>LGMP Desktop</Product>
     <Description>LGMP 轻量极简音乐播放器 Windows 桌面端</Description>
   </PropertyGroup>
@@ -28,6 +29,7 @@
   <ItemGroup>
     <EmbeddedResource Include="..\web\liquid_glass_music_player.html" LogicalName="LGMP.liquid_glass_music_player.html" />
     <EmbeddedResource Include="Assets\app.ico" LogicalName="LGMP.app.ico" />
+    <EmbeddedResource Include="Assets\desktop_immersive_gl.js" LogicalName="LGMP.desktop_immersive_gl.js" />
     <EmbeddedResource Include="Assets\desktop_bridge.js" LogicalName="LGMP.desktop_bridge.js" />
     <EmbeddedResource Include="Assets\desktop_polish.css" LogicalName="LGMP.desktop_polish.css" />
   </ItemGroup>

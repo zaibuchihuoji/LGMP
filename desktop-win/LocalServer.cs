@@ -6,11 +6,45 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace LGMP.Desktop;
 
 public sealed class LocalServer : IDisposable
 {
+    public sealed class LocalTrackItem
+    {
+        [JsonPropertyName("id")] public string Id { get; init; } = "";
+        [JsonPropertyName("title")] public string Title { get; init; } = "";
+        [JsonPropertyName("artist")] public string Artist { get; init; } = "";
+        [JsonPropertyName("album")] public string Album { get; init; } = "";
+        [JsonPropertyName("duration")] public double Duration { get; init; }
+        [JsonPropertyName("durationSec")] public double DurationSec { get; init; }
+        [JsonPropertyName("durationMs")] public long DurationMs { get; init; }
+        [JsonPropertyName("uri")] public string Uri { get; init; } = "";
+        [JsonPropertyName("cover")] public string Cover { get; init; } = "";
+    }
+
+    private sealed record RegisteredLocalEntry(string FullPath, long LastWriteTicks, long OrderSeq, LocalTrackItem Track);
+
+    private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    private static readonly Encoding Gb18030Encoding;
+
+    static LocalServer()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Encoding enc;
+        try
+        {
+            enc = Encoding.GetEncoding("GB18030");
+        }
+        catch
+        {
+            enc = Encoding.UTF8;
+        }
+        Gb18030Encoding = enc;
+    }
+
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     private readonly HttpClient _redirectClient;
@@ -22,10 +56,15 @@ public sealed class LocalServer : IDisposable
     private readonly LinkedList<(string Key, string ContentType, byte[] Data)> _imgLru = new();
     private long _imgCacheBytes = 0;
     private const int ImgCacheMaxItems = 320;
-    private const long ImgCacheMaxItemBytes = 4 * 1024 * 1024;
+    private const long ImgCacheMaxItemBytes = 4L * 1024 * 1024;
+    private const long ImgCacheMaxTotalBytes = 96L * 1024 * 1024;
 
     private readonly ConcurrentDictionary<string, string> _localFiles = new();
+    private readonly ConcurrentDictionary<string, RegisteredLocalEntry> _localTracks = new();
+    private long _localTrackSeq = 0;
+
     private readonly byte[] _cachedHtmlBytes;
+    private readonly byte[] _cachedFaviconBytes;
 
     public int Port { get; }
     public string BaseUrl => $"http://127.0.0.1:{Port}";
@@ -57,6 +96,7 @@ public sealed class LocalServer : IDisposable
         _streamClient = new HttpClient(handlerStream) { Timeout = Timeout.InfiniteTimeSpan };
 
         _cachedHtmlBytes = BuildPatchedHtml();
+        _cachedFaviconBytes = ReadEmbeddedBytes("LGMP.app.ico");
 
         TcpListener? bound = null;
         int chosenPort = 38925;
@@ -83,6 +123,15 @@ public sealed class LocalServer : IDisposable
         }
         _listener = bound;
         Port = chosenPort;
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LGMP");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "active_port.txt"), Port.ToString(), Encoding.UTF8);
+        }
+        catch
+        {
+        }
         _ = Task.Run(AcceptLoopAsync);
     }
 
@@ -95,14 +144,32 @@ public sealed class LocalServer : IDisposable
         return reader.ReadToEnd();
     }
 
+    private static byte[] ReadEmbeddedBytes(string name)
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            using var stream = asm.GetManifestResourceStream(name);
+            if (stream == null) return Array.Empty<byte>();
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return ms.ToArray();
+        }
+        catch
+        {
+            return Array.Empty<byte>();
+        }
+    }
+
     private static byte[] BuildPatchedHtml()
     {
         string html = ReadEmbeddedText("LGMP.liquid_glass_music_player.html");
         string css = ReadEmbeddedText("LGMP.desktop_polish.css");
+        string glJs = ReadEmbeddedText("LGMP.desktop_immersive_gl.js");
         string js = ReadEmbeddedText("LGMP.desktop_bridge.js");
 
-        // 1. Inject desktop bridge script right after <head> so window.AndroidBridge & image proxy hook exist before app JS runs
-        string jsInject = $"<head>\n<script id=\"lgmp-desktop-bridge\">\n{js}\n</script>";
+        // 1. Inject WebGL2 immersive engine & desktop bridge right after <head> so window.AndroidBridge & image proxy hook exist before app JS runs
+        string jsInject = $"<head>\n<script id=\"lgmp-desktop-imm-gl\">\n{glJs}\n</script>\n<script id=\"lgmp-desktop-bridge\">\n{js}\n</script>";
         int headIdx = html.IndexOf("<head>", StringComparison.OrdinalIgnoreCase);
         if (headIdx >= 0)
         {
@@ -124,11 +191,102 @@ public sealed class LocalServer : IDisposable
         return Encoding.UTF8.GetBytes(html);
     }
 
+    public static string ComputeLocalFileId(string fullPath)
+    {
+        string normalized;
+        try
+        {
+            normalized = Path.GetFullPath(fullPath).Trim().ToLowerInvariant();
+        }
+        catch
+        {
+            normalized = fullPath.Trim().ToLowerInvariant();
+        }
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))[..16];
+    }
+
     public string RegisterLocalFile(string fullPath)
     {
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fullPath.ToLowerInvariant())))[..16];
+        var hash = ComputeLocalFileId(fullPath);
         _localFiles[hash] = fullPath;
-        return $"{BaseUrl}/__win/local?id={hash}";
+        return $"/__win/local?id={hash}";
+    }
+
+    public LocalTrackItem RegisterLocalTrack(string fullPath)
+    {
+        string normalizedPath;
+        try
+        {
+            normalizedPath = Path.GetFullPath(fullPath);
+        }
+        catch
+        {
+            normalizedPath = fullPath;
+        }
+
+        var id = ComputeLocalFileId(normalizedPath);
+        _localFiles[id] = normalizedPath;
+
+        long writeTicks = 0;
+        try
+        {
+            if (File.Exists(normalizedPath))
+            {
+                writeTicks = File.GetLastWriteTimeUtc(normalizedPath).Ticks;
+            }
+        }
+        catch
+        {
+        }
+
+        if (_localTracks.TryGetValue(id, out var existing) && existing.LastWriteTicks == writeTicks && writeTicks != 0)
+        {
+            return existing.Track;
+        }
+
+        var meta = LocalAudioTagReader.ReadMetadata(normalizedPath);
+        double durSec = Math.Round(Math.Max(0, meta.DurationSec), 2);
+        var item = new LocalTrackItem
+        {
+            Id = id,
+            Title = meta.Title,
+            Artist = meta.Artist,
+            Album = meta.Album,
+            Duration = durSec,
+            DurationSec = durSec,
+            DurationMs = (long)Math.Round(durSec * 1000.0),
+            Uri = $"/__win/local?id={id}",
+            Cover = meta.HasCover ? $"/__win/local_cover?id={id}" : ""
+        };
+
+        long seq = existing != null ? existing.OrderSeq : Interlocked.Increment(ref _localTrackSeq);
+        _localTracks[id] = new RegisteredLocalEntry(normalizedPath, writeTicks, seq, item);
+        return item;
+    }
+
+    public List<LocalTrackItem> GetRegisteredLocalTracks()
+    {
+        var validEntries = new List<RegisteredLocalEntry>();
+        foreach (var kv in _localTracks)
+        {
+            if (File.Exists(kv.Value.FullPath))
+            {
+                validEntries.Add(kv.Value);
+            }
+            else
+            {
+                _localTracks.TryRemove(kv.Key, out _);
+                _localFiles.TryRemove(kv.Key, out _);
+            }
+        }
+        validEntries.Sort((a, b) => a.OrderSeq.CompareTo(b.OrderSeq));
+
+        var result = new List<LocalTrackItem>(validEntries.Count);
+        foreach (var entry in validEntries)
+        {
+            result.Add(entry.Track);
+        }
+        return result;
     }
 
     public long GetCacheBytes()
@@ -146,6 +304,32 @@ public sealed class LocalServer : IDisposable
             _imgCacheBytes = 0;
             return prev;
         }
+    }
+
+    private (bool Allowed, string CorsOrigin) EvaluateOrigin(Dictionary<string, string> headers)
+    {
+        string localIpOrigin = $"http://127.0.0.1:{Port}";
+        string localhostOrigin = $"http://localhost:{Port}";
+
+        if (!headers.TryGetValue("Origin", out var rawOrigin) || string.IsNullOrWhiteSpace(rawOrigin))
+        {
+            return (true, localIpOrigin);
+        }
+
+        var origin = rawOrigin.Trim().TrimEnd('/');
+        if (origin.Equals(localIpOrigin, StringComparison.OrdinalIgnoreCase))
+        {
+            return (true, localIpOrigin);
+        }
+        if (origin.Equals(localhostOrigin, StringComparison.OrdinalIgnoreCase))
+        {
+            return (true, localhostOrigin);
+        }
+        if (origin.Equals("null", StringComparison.OrdinalIgnoreCase))
+        {
+            return (true, localIpOrigin);
+        }
+        return (false, localIpOrigin);
     }
 
     private async Task AcceptLoopAsync()
@@ -181,54 +365,91 @@ public sealed class LocalServer : IDisposable
                 var req = await ReadHttpRequestAsync(stream, _cts.Token).ConfigureAwait(false);
                 if (req == null) return;
 
-                if (req.Method == "OPTIONS")
+                var (path, query) = SplitPathQuery(req.RawTarget);
+                var (originAllowed, corsOrigin) = EvaluateOrigin(req.Headers);
+
+                // Cross-site local port protection against external webpage CSRF / SSRF
+                if (!originAllowed && (path.StartsWith("/__win/", StringComparison.OrdinalIgnoreCase) || path.Equals("/__win", StringComparison.OrdinalIgnoreCase)))
                 {
-                    await WriteResponseAsync(stream, 204, "No Content", "text/plain", Array.Empty<byte>()).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 403, "Forbidden", "text/plain; charset=utf-8",
+                        "Forbidden"u8.ToArray(), corsOrigin, headOnly: req.Method == "HEAD").ConfigureAwait(false);
                     return;
                 }
 
-                var (path, query) = SplitPathQuery(req.RawTarget);
-
-                if (req.Method == "GET" && (path == "/" || path == "/index.html" || path == "/liquid_glass_music_player.html"))
+                if (req.Method == "OPTIONS")
                 {
-                    await WriteResponseAsync(stream, 200, "OK", "text/html; charset=utf-8", _cachedHtmlBytes).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 204, "No Content", "text/plain; charset=utf-8",
+                        Array.Empty<byte>(), corsOrigin).ConfigureAwait(false);
+                    return;
+                }
+
+                bool isHead = req.Method == "HEAD";
+                bool isGetOrHead = req.Method == "GET" || isHead;
+
+                if (isGetOrHead && (path == "/" || path == "/index.html" || path == "/liquid_glass_music_player.html"))
+                {
+                    await WriteResponseAsync(stream, 200, "OK", "text/html; charset=utf-8", _cachedHtmlBytes,
+                        corsOrigin, "Accept-Ranges: bytes\r\nCache-Control: no-store, must-revalidate\r\n", headOnly: isHead).ConfigureAwait(false);
+                    return;
+                }
+
+                if (isGetOrHead && path == "/favicon.ico")
+                {
+                    await WriteResponseAsync(stream, 200, "OK", "image/x-icon", _cachedFaviconBytes,
+                        corsOrigin, "Accept-Ranges: bytes\r\nCache-Control: public, max-age=86400\r\n", headOnly: isHead).ConfigureAwait(false);
                     return;
                 }
 
                 if (req.Method == "POST" && path == "/__win/ncm_api")
                 {
-                    await HandleNcmApiAsync(stream, req.Body).ConfigureAwait(false);
+                    await HandleNcmApiAsync(stream, req.Body, corsOrigin).ConfigureAwait(false);
                     return;
                 }
 
                 if (req.Method == "POST" && path == "/__win/http_proxy")
                 {
-                    await HandleHttpProxyAsync(stream, req.Body).ConfigureAwait(false);
+                    await HandleHttpProxyAsync(stream, req.Body, corsOrigin).ConfigureAwait(false);
                     return;
                 }
 
-                if (req.Method == "GET" && path == "/__win/img")
+                if (isGetOrHead && path == "/__win/img")
                 {
-                    await HandleImageProxyAsync(stream, query).ConfigureAwait(false);
+                    await HandleImageProxyAsync(stream, query, corsOrigin, isHead).ConfigureAwait(false);
                     return;
                 }
 
-                if (req.Method == "GET" && path == "/__win/stream")
+                if (isGetOrHead && path == "/__win/stream")
                 {
-                    await HandleStreamProxyAsync(stream, query, req.Headers).ConfigureAwait(false);
+                    await HandleStreamProxyAsync(stream, query, req.Headers, corsOrigin, isHead).ConfigureAwait(false);
                     return;
                 }
 
-                if (req.Method == "GET" && path == "/__win/local")
+                if (isGetOrHead && path == "/__win/local")
                 {
-                    await HandleLocalFileAsync(stream, query, req.Headers).ConfigureAwait(false);
+                    await HandleLocalFileAsync(stream, query, req.Headers, corsOrigin, isHead).ConfigureAwait(false);
                     return;
                 }
 
-                if (req.Method == "GET" && path == "/__win/cache_stat")
+                if (isGetOrHead && path == "/__win/local_cover")
+                {
+                    await HandleLocalCoverAsync(stream, query, corsOrigin, isHead).ConfigureAwait(false);
+                    return;
+                }
+
+                if (isGetOrHead && path == "/__win/local_library")
+                {
+                    var tracks = GetRegisteredLocalTracks();
+                    var payload = JsonSerializer.SerializeToUtf8Bytes(new { ok = true, tracks });
+                    await WriteResponseAsync(stream, 200, "OK", "application/json; charset=utf-8",
+                        payload, corsOrigin, headOnly: isHead).ConfigureAwait(false);
+                    return;
+                }
+
+                if (isGetOrHead && path == "/__win/cache_stat")
                 {
                     var json = Encoding.UTF8.GetBytes($"{{\"bytes\":{GetCacheBytes()}}}");
-                    await WriteResponseAsync(stream, 200, "OK", "application/json; charset=utf-8", json).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 200, "OK", "application/json; charset=utf-8",
+                        json, corsOrigin, headOnly: isHead).ConfigureAwait(false);
                     return;
                 }
 
@@ -236,11 +457,13 @@ public sealed class LocalServer : IDisposable
                 {
                     var freed = ClearCache();
                     var json = Encoding.UTF8.GetBytes($"{{\"freed\":{freed}}}");
-                    await WriteResponseAsync(stream, 200, "OK", "application/json; charset=utf-8", json).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 200, "OK", "application/json; charset=utf-8",
+                        json, corsOrigin).ConfigureAwait(false);
                     return;
                 }
 
-                await WriteResponseAsync(stream, 404, "Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Not Found")).ConfigureAwait(false);
+                await WriteResponseAsync(stream, 404, "Not Found", "text/plain; charset=utf-8",
+                    "Not Found"u8.ToArray(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
             }
             catch
             {
@@ -282,7 +505,7 @@ public sealed class LocalServer : IDisposable
         if (headerEnd < 0) return null;
 
         var rawArr = headerBuf.GetBuffer();
-        var headerText = Encoding.ASCII.GetString(rawArr, 0, headerEnd);
+        var headerText = Encoding.UTF8.GetString(rawArr, 0, headerEnd);
         var lines = headerText.Split("\r\n");
         if (lines.Length == 0) return null;
 
@@ -363,15 +586,18 @@ public sealed class LocalServer : IDisposable
         string reason,
         string contentType,
         byte[] body,
-        string? extraHeaders = null)
+        string corsOrigin,
+        string? extraHeaders = null,
+        bool headOnly = false)
     {
         var sb = new StringBuilder();
         sb.Append($"HTTP/1.1 {statusCode} {reason}\r\n");
         sb.Append($"Content-Type: {contentType}\r\n");
         sb.Append($"Content-Length: {body.Length}\r\n");
-        sb.Append("Access-Control-Allow-Origin: *\r\n");
-        sb.Append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+        sb.Append($"Access-Control-Allow-Origin: {corsOrigin}\r\n");
+        sb.Append("Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\r\n");
         sb.Append("Access-Control-Allow-Headers: *\r\n");
+        sb.Append("Vary: Origin\r\n");
         if (string.IsNullOrEmpty(extraHeaders))
         {
             sb.Append("Cache-Control: no-store, must-revalidate\r\n");
@@ -382,16 +608,16 @@ public sealed class LocalServer : IDisposable
         }
         sb.Append("Connection: close\r\n\r\n");
 
-        var hdrBytes = Encoding.ASCII.GetBytes(sb.ToString());
+        var hdrBytes = Encoding.UTF8.GetBytes(sb.ToString());
         await stream.WriteAsync(hdrBytes).ConfigureAwait(false);
-        if (body.Length > 0)
+        if (!headOnly && body.Length > 0)
         {
             await stream.WriteAsync(body).ConfigureAwait(false);
         }
         await stream.FlushAsync().ConfigureAwait(false);
     }
 
-    private async Task HandleNcmApiAsync(Stream outStream, byte[] body)
+    private async Task HandleNcmApiAsync(Stream outStream, byte[] body, string corsOrigin)
     {
         try
         {
@@ -403,7 +629,7 @@ public sealed class LocalServer : IDisposable
 
             if (!path.StartsWith('/'))
             {
-                await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", "{}"u8.ToArray()).ConfigureAwait(false);
+                await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", "{}"u8.ToArray(), corsOrigin).ConfigureAwait(false);
                 return;
             }
 
@@ -417,15 +643,15 @@ public sealed class LocalServer : IDisposable
             using var resp = await _redirectClient.SendAsync(req, _cts.Token).ConfigureAwait(false);
             var bytes = await resp.Content.ReadAsByteArrayAsync(_cts.Token).ConfigureAwait(false);
             if (bytes.Length == 0) bytes = "{}"u8.ToArray();
-            await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", bytes).ConfigureAwait(false);
+            await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", bytes, corsOrigin).ConfigureAwait(false);
         }
         catch
         {
-            await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", "{}"u8.ToArray()).ConfigureAwait(false);
+            await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", "{}"u8.ToArray(), corsOrigin).ConfigureAwait(false);
         }
     }
 
-    private async Task HandleHttpProxyAsync(Stream outStream, byte[] body)
+    private async Task HandleHttpProxyAsync(Stream outStream, byte[] body, string corsOrigin)
     {
         try
         {
@@ -441,7 +667,7 @@ public sealed class LocalServer : IDisposable
                 !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
                 await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8",
-                    Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"invalid_url\"}")).ConfigureAwait(false);
+                    Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"invalid_url\"}"), corsOrigin).ConfigureAwait(false);
                 return;
             }
 
@@ -528,28 +754,49 @@ public sealed class LocalServer : IDisposable
                 ["setCookie"] = string.Join("; ", cookiePairs),
                 ["isBinary"] = isBinary,
                 ["base64"] = isBinary ? Convert.ToBase64String(respBytes) : "",
-                ["body"] = isBinary ? "" : Encoding.UTF8.GetString(respBytes)
+                ["body"] = isBinary ? "" : DecodeTextPayload(respBytes, ct)
             };
 
             var outBytes = JsonSerializer.SerializeToUtf8Bytes(outObj);
-            await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", outBytes).ConfigureAwait(false);
+            await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", outBytes, corsOrigin).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             var errBytes = JsonSerializer.SerializeToUtf8Bytes(new { ok = false, error = ex.Message });
-            await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", errBytes).ConfigureAwait(false);
+            await WriteResponseAsync(outStream, 200, "OK", "application/json; charset=utf-8", errBytes, corsOrigin).ConfigureAwait(false);
         }
     }
+
+    private static string DecodeTextPayload(byte[] respBytes, string contentType)
+    {
+        if (respBytes.Length == 0) return "";
+        var lowCt = (contentType ?? "").ToLowerInvariant();
+        if (lowCt.Contains("gb18030") || lowCt.Contains("gbk") || lowCt.Contains("gb2312"))
+        {
+            return Gb18030Encoding.GetString(respBytes);
+        }
+        try
+        {
+            return StrictUtf8.GetString(respBytes);
+        }
+        catch
+        {
+            return Gb18030Encoding.GetString(respBytes);
+        }
+    }
+
+    private static bool IsImageMagic(ReadOnlySpan<byte> data)
+        => LocalAudioTagReader.SniffImageMime(data) != null;
 
     private static bool IsBinaryPayload(byte[] data, string contentType)
     {
         var ct = (contentType ?? "").ToLowerInvariant();
-        if (ct.Contains("image/") || ct.Contains("audio/") || ct.Contains("octet-stream")) return true;
+        if (ct.Contains("image/") || ct.Contains("audio/") || ct.Contains("video/") || ct.Contains("octet-stream")) return true;
+        if (IsImageMagic(data)) return true; // PNG, JPEG, GIF, WebP (RIFF....WEBP)
         if (data.Length >= 4)
         {
-            if (data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47) return true; // PNG
-            if (data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF) return true; // JPEG
-            if (data[0] == 0x47 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x38) return true; // GIF
+            if (data[0] == (byte)'f' && data[1] == (byte)'L' && data[2] == (byte)'a' && data[3] == (byte)'C') return true; // FLAC
+            if (data[0] == (byte)'O' && data[1] == (byte)'g' && data[2] == (byte)'g' && data[3] == (byte)'S') return true; // OGG
         }
         return false;
     }
@@ -571,6 +818,7 @@ public sealed class LocalServer : IDisposable
         if (cleanPath.EndsWith(".ogg") || cleanPath.EndsWith(".opus")) return "audio/ogg";
         if (cleanPath.EndsWith(".wav")) return "audio/wav";
         if (cleanPath.EndsWith(".aac")) return "audio/aac";
+        if (cleanPath.EndsWith(".wma")) return "audio/x-ms-wma";
         if (!string.IsNullOrWhiteSpace(ct))
         {
             var main = ct.Split(';')[0].Trim().ToLowerInvariant();
@@ -582,31 +830,67 @@ public sealed class LocalServer : IDisposable
         return "audio/mpeg";
     }
 
-    private async Task HandleImageProxyAsync(Stream outStream, Dictionary<string, string> query)
+    private bool TryGetCachedImage(string cacheKey, out string contentType, out byte[] data)
+    {
+        lock (_imgCacheLock)
+        {
+            if (_imgMap.TryGetValue(cacheKey, out var node))
+            {
+                _imgLru.Remove(node);
+                _imgLru.AddLast(node);
+                contentType = node.Value.ContentType;
+                data = node.Value.Data;
+                return true;
+            }
+        }
+        contentType = "";
+        data = Array.Empty<byte>();
+        return false;
+    }
+
+    private void PutCachedImage(string cacheKey, string contentType, byte[] data)
+    {
+        if (data.Length <= 32 || data.Length > ImgCacheMaxItemBytes) return;
+        lock (_imgCacheLock)
+        {
+            if (_imgMap.TryGetValue(cacheKey, out var existing))
+            {
+                _imgLru.Remove(existing);
+                _imgMap.Remove(cacheKey);
+                _imgCacheBytes -= existing.Value.Data.Length;
+            }
+
+            var node = new LinkedListNode<(string Key, string ContentType, byte[] Data)>((cacheKey, contentType, data));
+            _imgLru.AddLast(node);
+            _imgMap[cacheKey] = node;
+            _imgCacheBytes += data.Length;
+
+            while ((_imgLru.Count > ImgCacheMaxItems || _imgCacheBytes > ImgCacheMaxTotalBytes) && _imgLru.First != null)
+            {
+                var oldest = _imgLru.First;
+                _imgLru.RemoveFirst();
+                _imgMap.Remove(oldest.Value.Key);
+                _imgCacheBytes -= oldest.Value.Data.Length;
+            }
+            if (_imgCacheBytes < 0) _imgCacheBytes = 0;
+        }
+    }
+
+    private async Task HandleImageProxyAsync(Stream outStream, Dictionary<string, string> query, string corsOrigin, bool isHead)
     {
         if (!query.TryGetValue("u", out var target) ||
             (!target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
              !target.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
         {
-            await WriteResponseAsync(outStream, 403, "Forbidden", "text/plain", Array.Empty<byte>()).ConfigureAwait(false);
+            await WriteResponseAsync(outStream, 403, "Forbidden", "text/plain; charset=utf-8",
+                Array.Empty<byte>(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
             return;
         }
 
-        string? cachedCt = null;
-        byte[]? cachedData = null;
-        lock (_imgCacheLock)
+        if (TryGetCachedImage(target, out var cachedCt, out var cachedData))
         {
-            if (_imgMap.TryGetValue(target, out var node))
-            {
-                _imgLru.Remove(node);
-                _imgLru.AddLast(node);
-                cachedCt = node.Value.ContentType;
-                cachedData = node.Value.Data;
-            }
-        }
-        if (cachedData != null && cachedCt != null)
-        {
-            await WriteResponseAsync(outStream, 200, "OK", cachedCt, cachedData, "Cache-Control: public, max-age=3600\r\n").ConfigureAwait(false);
+            await WriteResponseAsync(outStream, 200, "OK", cachedCt, cachedData, corsOrigin,
+                "Accept-Ranges: bytes\r\nCache-Control: public, max-age=3600\r\n", headOnly: isHead).ConfigureAwait(false);
             return;
         }
 
@@ -617,94 +901,189 @@ public sealed class LocalServer : IDisposable
             req.Headers.TryAddWithoutValidation("Referer", InferReferer(target));
 
             using var resp = await _redirectClient.SendAsync(req, _cts.Token).ConfigureAwait(false);
-            var ct = resp.Content.Headers.ContentType?.MediaType ?? "image/jpeg";
-            var data = await resp.Content.ReadAsByteArrayAsync(_cts.Token).ConfigureAwait(false);
-
-            if (data.Length > 0 && data.Length < ImgCacheMaxItemBytes)
+            if (!resp.IsSuccessStatusCode)
             {
-                lock (_imgCacheLock)
-                {
-                    if (!_imgMap.ContainsKey(target))
-                    {
-                        var node = new LinkedListNode<(string, string, byte[])>((target, ct, data));
-                        _imgLru.AddLast(node);
-                        _imgMap[target] = node;
-                        _imgCacheBytes += data.Length;
-                        while (_imgLru.Count > ImgCacheMaxItems && _imgLru.First != null)
-                        {
-                            var oldest = _imgLru.First;
-                            _imgLru.RemoveFirst();
-                            _imgMap.Remove(oldest.Value.Key);
-                            _imgCacheBytes -= oldest.Value.Data.Length;
-                        }
-                    }
-                }
+                int errCode = (int)resp.StatusCode;
+                if (errCode < 400 || errCode > 599) errCode = 502;
+                string errReason = resp.ReasonPhrase ?? "Bad Gateway";
+                await WriteResponseAsync(outStream, errCode, errReason, "text/plain; charset=utf-8",
+                    Array.Empty<byte>(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
+                return;
             }
 
-            await WriteResponseAsync(outStream, 200, "OK", ct, data, "Cache-Control: public, max-age=3600\r\n").ConfigureAwait(false);
+            var rawCt = (resp.Content.Headers.ContentType?.MediaType ?? "").Trim();
+            var data = await resp.Content.ReadAsByteArrayAsync(_cts.Token).ConfigureAwait(false);
+            var sniffedMime = LocalAudioTagReader.SniffImageMime(data);
+            bool validImage = data.Length > 32 &&
+                              (rawCt.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || sniffedMime != null);
+
+            if (!validImage)
+            {
+                await WriteResponseAsync(outStream, 502, "Bad Gateway", "text/plain; charset=utf-8",
+                    Array.Empty<byte>(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
+                return;
+            }
+
+            string finalCt = sniffedMime ?? (rawCt.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ? rawCt : "image/jpeg");
+            PutCachedImage(target, finalCt, data);
+
+            await WriteResponseAsync(outStream, 200, "OK", finalCt, data, corsOrigin,
+                "Accept-Ranges: bytes\r\nCache-Control: public, max-age=3600\r\n", headOnly: isHead).ConfigureAwait(false);
         }
         catch
         {
-            await WriteResponseAsync(outStream, 502, "Bad Gateway", "text/plain", Array.Empty<byte>()).ConfigureAwait(false);
+            await WriteResponseAsync(outStream, 502, "Bad Gateway", "text/plain; charset=utf-8",
+                Array.Empty<byte>(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
         }
     }
 
-    private async Task HandleStreamProxyAsync(Stream outStream, Dictionary<string, string> query, Dictionary<string, string> reqHeaders)
+    private async Task HandleLocalCoverAsync(Stream outStream, Dictionary<string, string> query, string corsOrigin, bool isHead)
+    {
+        if (!query.TryGetValue("id", out var id) || !_localFiles.TryGetValue(id, out var fullPath) || !File.Exists(fullPath))
+        {
+            await WriteResponseAsync(outStream, 404, "Not Found", "text/plain; charset=utf-8",
+                Array.Empty<byte>(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
+            return;
+        }
+
+        string cacheKey = "local_cover:" + id;
+        if (TryGetCachedImage(cacheKey, out var cachedCt, out var cachedData))
+        {
+            await WriteResponseAsync(outStream, 200, "OK", cachedCt, cachedData, corsOrigin,
+                "Accept-Ranges: bytes\r\nCache-Control: public, max-age=86400\r\n", headOnly: isHead).ConfigureAwait(false);
+            return;
+        }
+
+        var extracted = LocalAudioTagReader.ExtractEmbeddedCover(fullPath);
+        if (extracted == null || extracted.Value.Data.Length <= 32)
+        {
+            await WriteResponseAsync(outStream, 404, "Not Found", "text/plain; charset=utf-8",
+                Array.Empty<byte>(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
+            return;
+        }
+
+        PutCachedImage(cacheKey, extracted.Value.ContentType, extracted.Value.Data);
+        await WriteResponseAsync(outStream, 200, "OK", extracted.Value.ContentType, extracted.Value.Data, corsOrigin,
+            "Accept-Ranges: bytes\r\nCache-Control: public, max-age=86400\r\n", headOnly: isHead).ConfigureAwait(false);
+    }
+
+    private async Task HandleStreamProxyAsync(
+        Stream outStream,
+        Dictionary<string, string> query,
+        Dictionary<string, string> reqHeaders,
+        string corsOrigin,
+        bool isHead)
     {
         if (!query.TryGetValue("u", out var target) ||
             (!target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
              !target.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
         {
-            await WriteResponseAsync(outStream, 403, "Forbidden", "text/plain", Array.Empty<byte>()).ConfigureAwait(false);
+            await WriteResponseAsync(outStream, 403, "Forbidden", "text/plain; charset=utf-8",
+                Array.Empty<byte>(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
             return;
         }
 
+        bool headersSent = false;
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, target);
-            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36");
-            req.Headers.TryAddWithoutValidation("Referer", InferReferer(target));
-            req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
-            if (reqHeaders.TryGetValue("Range", out var rangeVal) && !string.IsNullOrEmpty(rangeVal))
-            {
-                req.Headers.TryAddWithoutValidation("Range", rangeVal);
-            }
+            using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            headerCts.CancelAfter(TimeSpan.FromSeconds(20));
 
-            using var resp = await _streamClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, _cts.Token).ConfigureAwait(false);
-            var mime = InferAudioMime(resp.Content.Headers.ContentType?.ToString(), target);
-            int code = (int)resp.StatusCode;
-            string reason = resp.ReasonPhrase ?? (code == 206 ? "Partial Content" : "OK");
-
-            var sb = new StringBuilder();
-            sb.Append($"HTTP/1.1 {code} {reason}\r\n");
-            sb.Append($"Content-Type: {mime}\r\n");
-            sb.Append("Accept-Ranges: bytes\r\n");
-            sb.Append("Access-Control-Allow-Origin: *\r\n");
-            if (resp.Content.Headers.ContentRange != null)
+            HttpResponseMessage? resp = null;
+            try
             {
-                sb.Append($"Content-Range: {resp.Content.Headers.ContentRange}\r\n");
-            }
-            if (resp.Content.Headers.ContentLength.HasValue)
-            {
-                sb.Append($"Content-Length: {resp.Content.Headers.ContentLength.Value}\r\n");
-            }
-            sb.Append("Connection: close\r\n\r\n");
+                if (isHead)
+                {
+                    using var headReq = BuildUpstreamAudioRequest(HttpMethod.Head, target, reqHeaders);
+                    resp = await _streamClient.SendAsync(headReq, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
+                    if ((int)resp.StatusCode is 405 or 400 or 501)
+                    {
+                        resp.Dispose();
+                        resp = null;
+                    }
+                }
 
-            await outStream.WriteAsync(Encoding.ASCII.GetBytes(sb.ToString()), _cts.Token).ConfigureAwait(false);
-            using var upStream = await resp.Content.ReadAsStreamAsync(_cts.Token).ConfigureAwait(false);
-            await upStream.CopyToAsync(outStream, 32768, _cts.Token).ConfigureAwait(false);
-            await outStream.FlushAsync(_cts.Token).ConfigureAwait(false);
+                if (resp == null)
+                {
+                    using var getReq = BuildUpstreamAudioRequest(HttpMethod.Get, target, reqHeaders);
+                    resp = await _streamClient.SendAsync(getReq, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
+                }
+
+                var mime = InferAudioMime(resp.Content.Headers.ContentType?.ToString(), target);
+                int code = (int)resp.StatusCode;
+                string reason = resp.ReasonPhrase ?? (code == 206 ? "Partial Content" : "OK");
+
+                var sb = new StringBuilder();
+                sb.Append($"HTTP/1.1 {code} {reason}\r\n");
+                sb.Append($"Content-Type: {mime}\r\n");
+                sb.Append("Accept-Ranges: bytes\r\n");
+                sb.Append($"Access-Control-Allow-Origin: {corsOrigin}\r\n");
+                sb.Append("Vary: Origin\r\n");
+                if (resp.Content.Headers.ContentRange != null)
+                {
+                    sb.Append($"Content-Range: {resp.Content.Headers.ContentRange}\r\n");
+                }
+                if (resp.Content.Headers.ContentLength.HasValue)
+                {
+                    sb.Append($"Content-Length: {resp.Content.Headers.ContentLength.Value}\r\n");
+                }
+                sb.Append("Connection: close\r\n\r\n");
+
+                await outStream.WriteAsync(Encoding.UTF8.GetBytes(sb.ToString()), _cts.Token).ConfigureAwait(false);
+                headersSent = true;
+
+                if (!isHead)
+                {
+                    using var upStream = await resp.Content.ReadAsStreamAsync(_cts.Token).ConfigureAwait(false);
+                    await upStream.CopyToAsync(outStream, 32768, _cts.Token).ConfigureAwait(false);
+                }
+                await outStream.FlushAsync(_cts.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                resp?.Dispose();
+            }
         }
         catch
         {
+            if (!headersSent)
+            {
+                try
+                {
+                    await WriteResponseAsync(outStream, 504, "Gateway Timeout", "text/plain; charset=utf-8",
+                        Array.Empty<byte>(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
         }
     }
 
-    private async Task HandleLocalFileAsync(Stream outStream, Dictionary<string, string> query, Dictionary<string, string> reqHeaders)
+    private static HttpRequestMessage BuildUpstreamAudioRequest(HttpMethod method, string target, Dictionary<string, string> reqHeaders)
+    {
+        var req = new HttpRequestMessage(method, target);
+        req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36");
+        req.Headers.TryAddWithoutValidation("Referer", InferReferer(target));
+        req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+        if (reqHeaders.TryGetValue("Range", out var rangeVal) && !string.IsNullOrEmpty(rangeVal))
+        {
+            req.Headers.TryAddWithoutValidation("Range", rangeVal);
+        }
+        return req;
+    }
+
+    private async Task HandleLocalFileAsync(
+        Stream outStream,
+        Dictionary<string, string> query,
+        Dictionary<string, string> reqHeaders,
+        string corsOrigin,
+        bool isHead)
     {
         if (!query.TryGetValue("id", out var id) || !_localFiles.TryGetValue(id, out var fullPath) || !File.Exists(fullPath))
         {
-            await WriteResponseAsync(outStream, 404, "Not Found", "text/plain", Array.Empty<byte>()).ConfigureAwait(false);
+            await WriteResponseAsync(outStream, 404, "Not Found", "text/plain; charset=utf-8",
+                Array.Empty<byte>(), corsOrigin, headOnly: isHead).ConfigureAwait(false);
             return;
         }
 
@@ -712,55 +1091,136 @@ public sealed class LocalServer : IDisposable
         {
             var fi = new FileInfo(fullPath);
             long totalLen = fi.Length;
+            var mime = InferAudioMime(null, fullPath);
+            bool hasRange = reqHeaders.TryGetValue("Range", out var rangeVal) &&
+                            !string.IsNullOrWhiteSpace(rangeVal) &&
+                            rangeVal.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase);
+
+            if (totalLen <= 0)
+            {
+                if (hasRange)
+                {
+                    await WriteRangeNotSatisfiableAsync(outStream, 0, corsOrigin).ConfigureAwait(false);
+                    return;
+                }
+                await WriteResponseAsync(outStream, 200, "OK", mime, Array.Empty<byte>(), corsOrigin,
+                    "Accept-Ranges: bytes\r\nCache-Control: no-store\r\n", headOnly: isHead).ConfigureAwait(false);
+                return;
+            }
+
             long start = 0;
             long end = totalLen - 1;
             bool isPartial = false;
 
-            if (reqHeaders.TryGetValue("Range", out var rangeVal) && rangeVal.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
+            if (hasRange && rangeVal != null)
             {
                 var spec = rangeVal[6..].Split(',')[0].Trim();
-                var parts = spec.Split('-');
-                if (parts.Length == 2)
+                int dash = spec.IndexOf('-');
+                if (dash < 0)
                 {
-                    if (long.TryParse(parts[0], out var s)) start = Math.Clamp(s, 0, Math.Max(0, totalLen - 1));
-                    if (long.TryParse(parts[1], out var e)) end = Math.Clamp(e, start, Math.Max(0, totalLen - 1));
+                    await WriteRangeNotSatisfiableAsync(outStream, totalLen, corsOrigin).ConfigureAwait(false);
+                    return;
+                }
+
+                string left = spec[..dash].Trim();
+                string right = spec[(dash + 1)..].Trim();
+
+                if (left.Length == 0 && right.Length == 0)
+                {
+                    await WriteRangeNotSatisfiableAsync(outStream, totalLen, corsOrigin).ConfigureAwait(false);
+                    return;
+                }
+
+                if (left.Length == 0)
+                {
+                    // Suffix byte-range-spec: bytes=-suffixLen (essential for MP4/M4A trailing moov seeking)
+                    if (!long.TryParse(right, out long suffixLen) || suffixLen <= 0)
+                    {
+                        await WriteRangeNotSatisfiableAsync(outStream, totalLen, corsOrigin).ConfigureAwait(false);
+                        return;
+                    }
+                    start = suffixLen >= totalLen ? 0 : totalLen - suffixLen;
+                    end = totalLen - 1;
+                    isPartial = true;
+                }
+                else if (right.Length == 0)
+                {
+                    // Open-ended range: bytes=start-
+                    if (!long.TryParse(left, out long s) || s < 0 || s >= totalLen)
+                    {
+                        await WriteRangeNotSatisfiableAsync(outStream, totalLen, corsOrigin).ConfigureAwait(false);
+                        return;
+                    }
+                    start = s;
+                    end = totalLen - 1;
+                    isPartial = true;
+                }
+                else
+                {
+                    // Bounded range: bytes=start-end
+                    if (!long.TryParse(left, out long s) || !long.TryParse(right, out long e) ||
+                        s < 0 || e < s || s >= totalLen)
+                    {
+                        await WriteRangeNotSatisfiableAsync(outStream, totalLen, corsOrigin).ConfigureAwait(false);
+                        return;
+                    }
+                    start = s;
+                    end = Math.Min(e, totalLen - 1);
                     isPartial = true;
                 }
             }
 
-            long sendLen = Math.Max(0, end - start + 1);
-            var mime = InferAudioMime(null, fullPath);
+            long sendLen = end - start + 1;
 
             var sb = new StringBuilder();
             sb.Append(isPartial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
             sb.Append($"Content-Type: {mime}\r\n");
             sb.Append("Accept-Ranges: bytes\r\n");
-            sb.Append("Access-Control-Allow-Origin: *\r\n");
+            sb.Append($"Access-Control-Allow-Origin: {corsOrigin}\r\n");
+            sb.Append("Vary: Origin\r\n");
             if (isPartial)
             {
                 sb.Append($"Content-Range: bytes {start}-{end}/{totalLen}\r\n");
             }
             sb.Append($"Content-Length: {sendLen}\r\n");
             sb.Append("Connection: close\r\n\r\n");
-            await outStream.WriteAsync(Encoding.ASCII.GetBytes(sb.ToString()), _cts.Token).ConfigureAwait(false);
+            await outStream.WriteAsync(Encoding.UTF8.GetBytes(sb.ToString()), _cts.Token).ConfigureAwait(false);
 
-            using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536, true);
-            fs.Seek(start, SeekOrigin.Begin);
-            var buf = new byte[65536];
-            long remaining = sendLen;
-            while (remaining > 0)
+            if (!isHead && sendLen > 0)
             {
-                int toRead = (int)Math.Min(buf.Length, remaining);
-                int n = await fs.ReadAsync(buf.AsMemory(0, toRead), _cts.Token).ConfigureAwait(false);
-                if (n <= 0) break;
-                await outStream.WriteAsync(buf.AsMemory(0, n), _cts.Token).ConfigureAwait(false);
-                remaining -= n;
+                using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536, true);
+                fs.Seek(start, SeekOrigin.Begin);
+                var buf = new byte[65536];
+                long remaining = sendLen;
+                while (remaining > 0)
+                {
+                    int toRead = (int)Math.Min(buf.Length, remaining);
+                    int n = await fs.ReadAsync(buf.AsMemory(0, toRead), _cts.Token).ConfigureAwait(false);
+                    if (n <= 0) break;
+                    await outStream.WriteAsync(buf.AsMemory(0, n), _cts.Token).ConfigureAwait(false);
+                    remaining -= n;
+                }
             }
             await outStream.FlushAsync(_cts.Token).ConfigureAwait(false);
         }
         catch
         {
         }
+    }
+
+    private static async Task WriteRangeNotSatisfiableAsync(Stream outStream, long totalLen, string corsOrigin)
+    {
+        var sb = new StringBuilder();
+        sb.Append("HTTP/1.1 416 Range Not Satisfiable\r\n");
+        sb.Append("Content-Type: text/plain; charset=utf-8\r\n");
+        sb.Append("Accept-Ranges: bytes\r\n");
+        sb.Append($"Content-Range: bytes */{totalLen}\r\n");
+        sb.Append($"Access-Control-Allow-Origin: {corsOrigin}\r\n");
+        sb.Append("Vary: Origin\r\n");
+        sb.Append("Content-Length: 0\r\n");
+        sb.Append("Connection: close\r\n\r\n");
+        await outStream.WriteAsync(Encoding.UTF8.GetBytes(sb.ToString())).ConfigureAwait(false);
+        await outStream.FlushAsync().ConfigureAwait(false);
     }
 
     public void Dispose()
